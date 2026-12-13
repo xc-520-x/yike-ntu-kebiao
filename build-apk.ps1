@@ -130,6 +130,14 @@ foreach ($item in $webRoots) {
         Step "   [警告] 缺少前端文件 $item"
     }
 }
+# 本地备份文件（*.bak-*）会被上面的 -Recurse 一起拷进来，凭空给 APK 加 300KB+ 死重量。
+# 它们从不入库（.gitignore 已挡），也从不被引用，这里统一清掉。
+$bakFiles = @(Get-ChildItem -LiteralPath $wwwStage -Recurse -File | Where-Object { $_.Name -match '\.bak($|-)' })
+if ($bakFiles.Count -gt 0) {
+    $bakBytes = ($bakFiles | Measure-Object Length -Sum).Sum
+    foreach ($b in $bakFiles) { Remove-Item -LiteralPath $b.FullName -Force }
+    Step ("   跳过 {0} 个 .bak 备份，省下 {1:N0} 字节" -f $bakFiles.Count, $bakBytes)
+}
 # android/assets 下的额外资源（jw-*.js / compat-profile.json）拷到 assets 根
 foreach ($extra in @('jw-auto.js', 'jw-ntu.js', 'jw-observe.js', 'compat-profile.json')) {
     $s = Join-Path $assetsDir $extra

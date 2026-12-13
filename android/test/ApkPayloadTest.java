@@ -251,6 +251,12 @@ public class ApkPayloadTest {
         java.util.Set<String> srcFiles = new java.util.TreeSet<String>();
         collectFiles(new File(repo, "assets"), "", srcFiles);
         srcFiles.remove("sw.js"); // 壳内不需要 Service Worker，构建时主动剔除
+        // 本地备份文件（*.bak-* / *.bak）构建时统一剔除，不进包也不该算缺失
+        java.util.Iterator<String> sit = srcFiles.iterator();
+        while (sit.hasNext()) {
+            String n = sit.next();
+            if (n.matches(".*\\.bak($|-).*")) { sit.remove(); }
+        }
         java.util.Set<String> apkFiles = new java.util.TreeSet<String>();
         java.util.Enumeration<? extends ZipEntry> zs = zip.entries();
         while (zs.hasMoreElements()) {
@@ -263,6 +269,10 @@ public class ApkPayloadTest {
         orphan.removeAll(srcFiles);
         check("www 资源无缺失", missing.isEmpty(), missing.toString());
         check("www 资源无打包残留", orphan.isEmpty(), orphan.toString());
+        // 备份文件绝不能进包：2.0.78 曾把 4 个 .bak 一起打进 APK，白占 340KB
+        java.util.List<String> baks = new java.util.ArrayList<String>();
+        for (String n : apkFiles) { if (n.matches(".*\\.bak($|-).*")) baks.add(n); }
+        check("APK 内无 .bak 备份文件", baks.isEmpty(), baks.toString());
 
         // dex 规模下限：zxing 必须真的进来（历史故障：--classpath 不 dex 化导致扫码闪退）
         if (dexE != null) {

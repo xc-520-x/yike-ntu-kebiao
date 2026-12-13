@@ -41,6 +41,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-apk.ps1
 - 零 Gradle：aapt2 link → javac → d8 → 打包 assets → zipalign → apksigner → badging 断言 → 载荷自检。
 - **`build-apk.ps1` 必须是 UTF-8 with BOM**，否则 5.1 把中文注释读成乱码直接解析失败。改它要用
   `[System.IO.File]::ReadAllBytes` + 手写 BOM，别用 `Set-Content -Encoding UTF8`（5.1 会写成 BOM 但内容已乱）。
+- **`edit` / `write` 工具会吃掉 BOM**（实测：改完前 3 字节从 `EF BB BF` 变成 `23 72 65`）。
+  所以每次用 `edit` 改完 `build-apk.ps1`，必须补一步：
+
+  ```powershell
+  $f = 'build-apk.ps1'
+  $text = [System.IO.File]::ReadAllText($f, [System.Text.Encoding]::UTF8)
+  [System.IO.File]::WriteAllText($f, $text, (New-Object System.Text.UTF8Encoding($true)))
+  # 验证
+  $b = [System.IO.File]::ReadAllBytes($f); '{0:X2} {1:X2} {2:X2}' -f $b[0],$b[1],$b[2]  # 必须是 EF BB BF
+  ```
 - **版本号唯一来源是 `android/AndroidManifest.xml`**，`build-apk.ps1` 用正则从里面取，别再手改第二处。
 - 签名口令：`$env:YIKE_KS_PASS`，或 `build-secret\ks.txt`（已被 .gitignore 排除）。仓库里不存口令。
 - 构建末尾偶发 `[exit code: 1]` 出现在 badging 校验段，APK 仍然产出 —— 先看 `build/log/build.log` 确认是哪一步。
