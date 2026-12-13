@@ -21,6 +21,8 @@ $srcDir    = Join-Path $android 'src'
 $assetsDir = Join-Path $android 'assets'
 $resDir    = Join-Path $android 'res'
 $libsDir   = Join-Path $android 'libs'
+# libs-compile: 只给 javac/d8 解析引用、不 dex 进包的 jar（运行时由系统 <uses-library> 提供）
+$compileOnlyDir = Join-Path $android 'libs-compile'
 $manifest  = Join-Path $android 'AndroidManifest.xml'
 $keystore  = Join-Path $android 'keystore.jks'
 
@@ -146,10 +148,10 @@ if ($hasRes) {
     $rc = Run-Native $aapt2 @('compile', '--dir', $resDir, '-o', $flatZip) $a2err
     if ($rc -ne 0) { Get-Content -LiteralPath $a2err -Tail 40 | Write-Host; Fail "aapt2 compile 失败 rc=$rc" }
     $rc = Run-Native $aapt2 @('link', '-o', $linked, '-I', $androidJar, '--manifest', $manifest,
-        '--java', $genDir, '--auto-add-overlay', '-0', 'apk', '-0', 'webp', $flatZip) $a2err
+        '--java', $genDir, '--extra-packages', 'com.alipay.sdk', '--auto-add-overlay', '-0', 'apk', '-0', 'webp', $flatZip) $a2err
 } else {
     $rc = Run-Native $aapt2 @('link', '-o', $linked, '-I', $androidJar, '--manifest', $manifest,
-        '--java', $genDir) $a2err
+        '--java', $genDir, '--extra-packages', 'com.alipay.sdk') $a2err
 }
 if ($rc -ne 0) {
     Get-Content -LiteralPath $a2err -Tail 40 | Write-Host
@@ -167,6 +169,15 @@ if ($sources.Count -eq 0) { Fail "源码目录为空: $srcDir" }
 $cp = $androidJar
 $jars = @(Get-ChildItem -LiteralPath $libsDir -File -Filter *.jar -ErrorAction SilentlyContinue)
 foreach ($j in $jars) { $cp = $cp + ';' + $j.FullName }
+# libs-compile 里的 jar 只参与编译/解析引用，不打进 dex（运行时由系统提供实现）。
+# 目前只有 org.apache.http.legacy.jar：支付宝 SDK 引用 55 个 org/apache/http 类型，
+# android.jar 只含 18 个条目，不打进 dex 会 NoClassDefFoundError；而 manifest 里
+# 已声明 <uses-library org.apache.http.legacy required=false>，Android 9+ 由系统提供。
+$compileOnlyJars = @()
+if (Test-Path -LiteralPath $compileOnlyDir) {
+    $compileOnlyJars = @(Get-ChildItem -LiteralPath $compileOnlyDir -File -Filter *.jar -ErrorAction SilentlyContinue)
+    foreach ($j in $compileOnlyJars) { $cp = $cp + ';' + $j.FullName }
+}
 
 $argFile = Join-Path $build 'javac.args'
 $argLines = @()
@@ -207,6 +218,10 @@ $d8lines = @()
 #   1. jar 必须挂 --classpath，否则被当程序输入报 Unsupported source file type
 #   2. rsp 里的路径不能加引号，且要用正斜杠；加引号会把 " 当路径首字符
 foreach ($j in $jars) {
+    $d8lines += '--classpath'
+    $d8lines += ($j.FullName -replace '\\', '/')
+}
+foreach ($j in $compileOnlyJars) {
     $d8lines += '--classpath'
     $d8lines += ($j.FullName -replace '\\', '/')
 }

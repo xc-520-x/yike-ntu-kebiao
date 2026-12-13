@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  offline-tests:
+    name: 离线回归（不联网）
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 语法检查 assets/app.js
+        shell: pwsh
+        run: node --check assets/app.js
+
+      - name: 四个离线回归测试
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tests = @(
+            'parcel-regression.test.mjs',
+            'perf-identity.test.mjs',
+            'power-picker.test.mjs',
+            'washer-wallet.test.mjs'
+          )
+          $fail = 0
+          foreach ($t in $tests) {
+            Write-Host "::group::$t"
+            node $t
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error file=$t::测试失败 exit=$LASTEXITCODE"
+              $fail++
+            }
+            Write-Host "::endgroup::"
+          }
+          if ($fail -gt 0) { throw "$fail 个测试文件失败" }
+
+      - name: 检查构建脚本关键约束
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # build-apk.ps1 必须 UTF-8 with BOM，否则 Windows PowerShell 5.1 读中文注释直接解析失败
+          $bytes = [System.IO.File]::ReadAllBytes('build-apk.ps1')
+          if (-not ($bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)) {
+            throw 'build-apk.ps1 缺少 UTF-8 BOM'
+          }
+          # 版本号唯一来源必须是 AndroidManifest.xml
+          $man = Get-Content 'android/AndroidManifest.xml' -Raw -Encoding UTF8
+          if ($man -notmatch 'android:versionCode="\d+"') { throw 'manifest 缺 versionCode' }
+          if ($man -notmatch 'android:versionName="[^"]+"') { throw 'manifest 缺 versionName' }
+          $build = Get-Content 'build-apk.ps1' -Raw -Encoding UTF8
+          if ($build -notmatch 'android:versionCode') { throw 'build 脚本没有从 manifest 取 versionCode' }
+          # 仓库里绝不允许出现签名文件或口令（查 git 索引，不查工作区 ——
+          # 本机 android/keystore.jks 是被 .gitignore 排除的本地文件，不该影响 CI）
+          $tracked = git ls-files
+          $leak = $tracked | Where-Object { $_ -match '\.(jks|keystore|p12)$' }
+          if ($leak) { throw "仓库里跟踪了签名文件：$($leak -join ', ')" }
+          $secret = $tracked | Where-Object { $_ -match '^build-secret/' }
+          if ($secret) { throw "仓库里跟踪了 build-secret：$($secret -join ', ')" }
+          Write-Host '构建脚本约束检查通过'
+
+  android-source:
+    name: Java 源文件检查
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 检查 android/src 源文件完整性
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # CI 上没有 Android SDK，无法跑 javac（android.* 全部未解析）。
+          # 这里只做两项与 SDK 无关的硬检查，真正的编译由本机 build-apk.ps1 负责。
+          $src = Get-ChildItem -Recurse android/src -Filter *.java
+          if ($src.Count -lt 10) { throw "Java 源文件只有 $($src.Count) 个，疑似检出不全" }
+          Write-Host "Java 源文件 $($src.Count) 个"
+          $bad = 0
+          foreach ($f in $src) {
+            $raw = [System.IO.File]::ReadAllText($f.FullName)
+            # 1) 编码损坏：UTF-8 解码失败的字符会变成 U+FFFD
+            if ($raw.Contains([char]0xFFFD)) {
+              Write-Host "::error file=$($f.Name)::含 U+FFFD，文件编码已损坏"
+              $bad++
+            }
+            # 2) package 声明必须与目录结构一致，否则 aapt2/javac 会静默漏类
+            $pkg = [regex]::Match($raw, '(?m)^\s*package\s+([\w.]+)\s*;')
+            if (-not $pkg.Success) {
+              Write-Host "::error file=$($f.Name)::缺少 package 声明"
+              $bad++
+            } else {
+              $expect = ($f.DirectoryName -replace '\\', '/') -replace '^.*/android/src/', ''
+              if ($expect -ne ($pkg.Groups[1].Value -replace '\.', '/')) {
+                Write-Host "::error file=$($f.Name)::package $($pkg.Groups[1].Value) 与目录 $expect 不一致"
+                $bad++
+              }
+            }
+          }
+          if ($bad -gt 0) { throw "$bad 个 Java 文件有问题" }
+          Write-Host 'Java 源文件检查通过'
+
+  docs-links:
+    name: 文档链接检查
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: README 与下载页里的相对链接必须存在
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @('README.md') + (Get-ChildItem -Filter *.html | ForEach-Object { $_.Name })
+          $missing = @()
+          foreach ($f in $files) {
+            if (-not (Test-Path $f)) { continue }
+            $txt = Get-Content $f -Raw -Encoding UTF8
+            foreach ($m in [regex]::Matches($txt, '\]\((?!https?:|#|mailto:)([^)#?]+)')) {
+              $rel = $m.Groups[1].Value.Trim()
+              if ($rel -and -not (Test-Path $rel)) { $missing += "$f -> $rel" }
+            }
+          }
+          if ($missing.Count -gt 0) {
+            $missing | ForEach-Object { Write-Host "::error::缺失文件 $_" }
+            throw "有 $($missing.Count) 个相对链接指向不存在的文件"
+          }
+          Write-Host '文档相对链接全部有效'

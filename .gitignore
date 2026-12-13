@@ -27,3 +27,11 @@ node_modules/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# 真实教务数据样本（含学号、姓名、成绩、考场）—— 仓库公开，绝不入库
+tests/fixtures/
+
+# 本机调试探针（CDP 转发、一次性脚本），不属于产品代码
+bench/
+g[0-9]*.py
+t.ps1

@@ -109,22 +109,35 @@ ntu-kebiao/
 
 ## 5. 验证
 
-```powershell
-# 单测 + 协议回归（纯 Node，无需服务）
-node --test tests/core.test.js
-node parcel-regression.test.mjs
-node power-login.test.mjs
-node power-picker.test.mjs
-node perf-identity.test.mjs
-node campus-login.test.mjs
-node washer-wallet.test.mjs
+**离线（不联网，CI 每次 push 都跑）** —— 四个文件都是纯文件读取 + 断言，从任何目录用绝对路径都能跑：
 
-# 端到端（需先起本地服务 + 无头 Edge 开调试端口）
+```powershell
+node --check assets/app.js
+node parcel-regression.test.mjs   # 快递模块 14 条
+node perf-identity.test.mjs       # 身份码提速 27 项
+node power-picker.test.mjs        # 电费登录壳 40 项
+node washer-wallet.test.mjs       # 洗衣下单/付款 12 项
+```
+
+**需要联网（打真实接口，不在 CI 里跑）**：
+
+```powershell
+node campus-login.test.mjs        # 真打 pay.ntu.edu.cn + authserver，41 项
+node power-login.test.mjs         # 真打 SSO，9 项
+```
+
+**端到端（需先起本地服务 + 无头 Edge 开调试端口）**：
+
+```powershell
+node --test tests/core.test.js
 start.cmd
 & "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --remote-debugging-port=9222 --user-data-dir="$env:TEMP\edge-e2e" about:blank
 node tests/ui.test.mjs
 node tests/e2e.mjs
 ```
+
+CI 配置在 `.github/workflows/ci.yml`，三个 job：离线回归、Java 源文件检查（package 与目录一致性 + 编码损坏）、文档相对链接有效性。
+**测试里不要写死版本号** —— 版本断言只校验「manifest 里有版本号、build 脚本从 manifest 取」，具体数字由 `android/AndroidManifest.xml` 决定。
 
 ## 6. 南通大学相关预设
 

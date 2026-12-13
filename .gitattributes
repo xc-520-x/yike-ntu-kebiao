@@ -1,0 +1,22 @@
+# build-apk.ps1 必须逐字节保真：UTF-8 BOM + 原换行。
+# 一旦 git 做换行转换或编码转换，Windows PowerShell 5.1 读中文注释会乱码、解析直接失败。
+build-apk.ps1 -text -diff
+
+# 源码统一 LF，避免跨平台 diff 噪音
+*.java text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.xml text eol=lf
+*.yml text eol=lf
+
+# 二进制，禁止任何转换
+*.jar binary
+*.png binary
+*.webp binary
+*.jks binary
+*.keystore binary

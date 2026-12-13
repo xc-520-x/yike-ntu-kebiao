@@ -23,6 +23,7 @@ const main = fs.readFileSync(path.join(root, 'android/src/cn/ntu/kebiao/MainActi
 const login = fs.readFileSync(path.join(root, 'android/src/cn/ntu/kebiao/life/PowerLoginActivity.java'), 'utf8');
 const recharge = fs.readFileSync(path.join(root, 'android/src/cn/ntu/kebiao/life/RechargeActivity.java'), 'utf8');
 const secure = fs.readFileSync(path.join(root, 'android/src/cn/ntu/kebiao/life/SecureStore.java'), 'utf8');
+const build = fs.readFileSync(path.join(root, 'build-apk.ps1'), 'utf8');
 
 let pass = 0;
 const fails = [];
@@ -82,7 +83,11 @@ ok('原生: 校园卡点击走 launcher intent 兜底', /launchIntentFor\(/.test
 ok('原生: 校园卡点击提示无障碍', /无障碍/.test(main));
 
 /* ---- 版本 ---- */
-ok('版本 2.0.76 / 115', /versionCode="115"/.test(man) && /versionName="2\.0\.76"/.test(man));
+// 版本断言不再写死具体号：manifest 是唯一来源，这里只校验「有版本号且三处一致」。
+const vc = (man.match(/versionCode="(\d+)"/) || [])[1];
+const vn = (man.match(/versionName="([^"]+)"/) || [])[1];
+ok('版本号存在且 build 脚本从 manifest 取', !!vc && !!vn && build.includes('android:versionCode') && build.includes('android:versionName'));
+console.log(`     manifest: versionCode=${vc} versionName=${vn}`);
 
 console.log(`电费登录壳回归：${pass} 项通过，${fails.length} 项失败`);
 if (fails.length) { fails.forEach(f => console.log('  x ' + f)); process.exit(1); }

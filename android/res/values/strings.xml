@@ -2,4 +2,11 @@
 <resources>
     <string name="app_name">医刻</string>
     <string name="card_service_desc">读取今日校园里的校园卡余额（只读文本，不联网；可在设置里随时关闭）</string>
+    <!-- 支付宝 SDK 15.8.30 通过 com.alipay.sdk.R$string 引用下面三个字符串。
+         字段名短，没有 alipay_standard_sdk_ 前缀（那是 15.8.36 以后才改的），
+         名字必须完全一致，否则 getstatic 抛 NoSuchFieldError。
+         aapt2 用 extra-packages com.alipay.sdk 生成对应的 R.java。 -->
+    <string name="loading">正在打开支付宝…</string>
+    <string name="loading_go_auth">正在前往支付宝授权…</string>
+    <string name="loading_go_pay">正在前往支付宝付款…</string>
 </resources>
