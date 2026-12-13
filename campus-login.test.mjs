@@ -85,6 +85,15 @@ check('快递原生页换掉系统灰方块（胶囊+白卡）', pickup.includes
   && pickup.includes('private LinearLayout card()') && pickup.includes('private void field(')
   && !pickup.includes('setBackgroundColor(Color.rgb(246, 247, 251))'));
 
+// ⑥ 2.0.75：首页校园生活 = 登录 → 扫码；校园生活页去掉菜鸟取件码
+const life = read('./android/src/cn/ntu/kebiao/life/LifeActivity.java');
+check('首页卡片改叫「校园生活」', html.includes('id="cardLaundry"') && html.includes('>校园生活<'));
+check('首页卡片点了先看登录态', appJs.includes('NTU.lifeLogged') && appJs.includes("window.NTU.openLife('login')"));
+check('已登录直接进扫一扫首页', appJs.includes("if (window.NTU && typeof window.NTU.openLife === 'function') { window.NTU.openLife(''); return; }"));
+check('原生桥暴露 lifeLogged', main.includes('public boolean lifeLogged()') && main.includes('SessionStore(MainActivity.this).token()'));
+check('没登录时原生落登录页', life.includes('if(logged())showHome();else showLogin()') && life.includes('if("orders".equals(tab))'));
+check('校园生活页不再有菜鸟身份码入口', !life.includes('打开菜鸟身份码') && !life.includes('new Intent(this,PickupActivity.class)'));
+
 // ── 真链路（带重试；本机出口偶发抖动时退到静态规则，不因此判失败）──────
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 

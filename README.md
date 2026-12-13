@@ -27,7 +27,7 @@
 下载 Release 里的 `YiKe-<版本>.apk`，允许「安装未知来源应用」后安装：
 
 ```powershell
-adb install -r YiKe-2.0.74.apk
+adb install -r YiKe-2.0.76.apk
 ```
 
 ## 3. 自己构建

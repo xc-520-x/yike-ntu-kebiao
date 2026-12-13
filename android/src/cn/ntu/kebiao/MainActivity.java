@@ -245,6 +245,14 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** 2.0.75：校园生活（生活轻享）有没有登录态 —— 首页据此决定是进登录页还是直接进扫一扫 */
+        @android.webkit.JavascriptInterface
+        public boolean lifeLogged() {
+            try {
+                return !new cn.ntu.kebiao.life.SessionStore(MainActivity.this).token().isEmpty();
+            } catch (Throwable t) { return false; }
+        }
+
         @android.webkit.JavascriptInterface
         public void openLife() {
             openLife("");

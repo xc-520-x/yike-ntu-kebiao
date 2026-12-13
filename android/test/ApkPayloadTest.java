@@ -285,6 +285,19 @@ public class ApkPayloadTest {
                     && src.contains("collectPackages") && src.contains("renderPackages"));
         } catch (Exception ignored) { check("源码检查", false, "读取失败"); }
 
+        // 洗衣附加洗剂：照胖乖生活 WashSkuAct.toOrder() —— 主项 + 勾选的 AttachItem 拼同一张订单，
+        // 附加项只带 goodsId / skuId / amount(=份数)。接口版本随门店灰度，v3 不通要退 v2。
+        try {
+            String life = new String(java.nio.file.Files.readAllBytes(
+                    new File(repo, "android/src/cn/ntu/kebiao/life/LifeActivity.java").toPath()), StandardCharsets.UTF_8);
+            check("源码：洗衣页请求附加洗剂清单", life.contains("goods/attachList/v3") && life.contains("goods/attachList/v2"));
+            check("源码：附加洗剂分洗衣液/除菌液/柔顺剂三组",
+                    life.contains("\"1001\"") && life.contains("\"1002\"") && life.contains("\"1003\""));
+            check("源码：附加项与主项并进同一张订单", life.contains("attachOrderItems")
+                    && life.contains("for(int i=0;i<extras.length();i++)items.put(extras.get(i))"));
+            check("源码：附加清单失败不阻断下单", life.contains("attachItems=extraError==null?extractAttach(extra):null"));
+        } catch (Exception ignored) { check("源码检查（洗衣附加洗剂）", false, "读取失败"); }
+
         zip.close();
 
         System.out.println();

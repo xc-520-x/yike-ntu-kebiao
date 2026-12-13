@@ -21,6 +21,8 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import org.json.JSONArray;
@@ -50,7 +52,7 @@ public final class LifeActivity extends Activity {
             api=new ApiClient(this,session);
             // 直接从首页 Tab 进来就跳过 showHome 那次整页重建（省一次全量布局）
             String tab=getIntent()!=null?getIntent().getStringExtra("tab"):null;
-            if(tab!=null&&!tab.isEmpty())openTab(tab);else showHome();
+            openTab(tab);
             // 首页「扫一扫」直接拉起相机，不再先进这个页面让用户再点一次
             final String scanned=getIntent()!=null?getIntent().getStringExtra("payload"):null;
             if(scanned!=null&&!scanned.isEmpty()){
@@ -122,12 +124,12 @@ public final class LifeActivity extends Activity {
             try{success.accept(response);}catch(Exception e){alert("暂不兼容","服务返回了尚未适配的数据。这次操作未被标记为成功，请查看原应用确认状态。");}
         });
     }
-    /** 按 tab 直接落到对应页；""=首页。冷启动和 onNewIntent 共用。 */
+    /** 按 tab 直接落到对应页；""/"login" = 入口页（没登录先登录，登录完就是扫一扫）。 */
     private void openTab(String tab){
-        if(tab==null||tab.isEmpty()){showHome();return;}
         if("orders".equals(tab)){showOrders(1);return;}
         if("account".equals(tab)){showAccount();return;}
-        showHome();
+        // 2.0.75：首页「校园生活」进来先过登录 —— 没登录落登录页，登录完直接到扫一扫
+        if(logged())showHome();else showLogin();
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
@@ -144,13 +146,11 @@ public final class LifeActivity extends Activity {
         TextView hint=text("对准机身上的设备二维码",13,0xffd0eee3,false);hint.setGravity(Gravity.CENTER);hero.addView(hint);gap(hero,12);
         Button scan=button(hero,"打开相机",false,v->requireLogin(()->startActivityForResult(new Intent(this,ScannerActivity.class),10)));
         scan.setBackground(box(Color.WHITE,14));
-        // 菜鸟驿站身份码：不依赖胖乖账号，用用户自己的淘宝登录态
-        LinearLayout pickup=card();pickup.addView(text("菜鸟驿站",18,INK,true));gap(pickup,6);
-        pickup.addView(text("取快递不用再翻淘宝。登录淘宝后直接显示身份码二维码，对着驿站取件机扫。",12,MUTED,false));
-        button(pickup,"打开菜鸟身份码",true,v->startActivity(new Intent(this,PickupActivity.class)));
+        // 2.0.75：菜鸟身份码从校园生活页撤掉（底部「快递」Tab 才是它的入口，
+        // 这里再放一张卡就是重复入口，老板要求去掉）。
     }
     private void showLogin(){
-        start("欢迎回来","使用现有账号，验证码直接由原服务发送。",2);LinearLayout c=card();c.addView(text("手机号登录",21,INK,true));
+        start("欢迎回来","登录后就能扫设备码。",0);LinearLayout c=card();c.addView(text("手机号登录",21,INK,true));
         EditText phone=input(c,"手机号",InputType.TYPE_CLASS_PHONE);EditText code=input(c,"短信验证码",InputType.TYPE_CLASS_NUMBER);
         CheckBox agreement=new CheckBox(this);agreement.setText("我同意将手机号和验证码提交至胖乖生活服务，用于登录现有账号。");agreement.setTextSize(12);agreement.setTextColor(MUTED);c.addView(agreement);
         Button send=button(c,"获取验证码",false,null);
@@ -246,8 +246,127 @@ public final class LifeActivity extends Activity {
             alert("解锁请求已提交","解锁请求已提交，请留意设备。若设备没有响应，请查看订单或通过原应用确认。");
         });
     }
+    // 2.0.76：附加洗剂（洗衣液 1001 / 除菌液 1002 / 柔顺剂 1003），照原应用「goods/attachList」取候选，
+    // 选完套餐再弹一次勾选，勾中的项按原应用的方式并进同一张订单。
+    private JSONArray attachItems;private final LinkedHashMap<String,JSONObject> attachPicked=new LinkedHashMap<>();
     private void loadSkus(){
-        call("goods/normal/skus",ApiClient.form("goodsId",currentGoods),response->showSkus(response));
+        if(busy)return;busy=true;attachPicked.clear();final int origin=screen;
+        status.setText("正在读取套餐与附加用品…");status.setVisibility(View.VISIBLE);
+        api.post("goods/normal/skus",ApiClient.form("goodsId",deviceGoods()),new LinkedHashMap<>(),(skus,error)->{
+            if(isFinishing()||isDestroyed()||screen!=origin)return;
+            if(error!=null){busy=false;status.setVisibility(View.GONE);alert("未能完成",error);return;}
+            api.post("goods/attachList/v3",ApiClient.form("goodsId",deviceGoods()),new LinkedHashMap<>(),(extra,extraError)->{
+                if(extraError!=null){
+                    // 服务端对附加清单的版本号随门店灰度：v3 不通就退回 v2，两者入参完全一致。
+                    api.post("goods/attachList/v2",ApiClient.form("goodsId",deviceGoods()),new LinkedHashMap<>(),(older,olderError)->finishSkus(skus,olderError==null?older:null,olderError,origin));
+                    return;
+                }
+                finishSkus(skus,extra,null,origin);
+            });
+        });
+    }
+    private void finishSkus(JSONObject skus,JSONObject extra,String extraError,int origin){
+        if(isFinishing()||isDestroyed()||screen!=origin)return;
+        busy=false;status.setVisibility(View.GONE);
+        // 附加用品拿不到不影响主流程：原应用里它也只是可选项。
+        attachItems=extraError==null?extractAttach(extra):null;
+        try{showSkus(skus);}catch(Exception e){alert("暂不兼容","服务返回了尚未适配的数据。这次操作未被标记为成功，请查看原应用确认状态。");}
+    }
+    private String deviceGoods(){String g=currentDevice==null?"":currentDevice.optString("goodsId","");return g.isEmpty()?currentGoods:g;}
+    private JSONArray extractAttach(JSONObject response){
+        Object data=response.opt("data");JSONArray list=null;
+        if(data instanceof JSONArray)list=(JSONArray)data;
+        else if(data instanceof JSONObject){JSONObject box=(JSONObject)data;for(String key:new String[]{"items","list","records","attachList"})if(box.optJSONArray(key)!=null){list=box.optJSONArray(key);break;}}
+        if(list==null)return null;
+        JSONArray usable=new JSONArray();JSONArray unknown=new JSONArray();
+        for(int i=0;i<list.length();i++){
+            JSONObject item=list.optJSONObject(i);if(item==null)continue;
+            if(item.optString("skuId").isEmpty()||item.optString("goodsId").isEmpty())continue;
+            String code=item.optString("categoryCode");
+            if("1001".equals(code)||"1002".equals(code)||"1003".equals(code))usable.put(item);
+            else if(code.isEmpty())unknown.put(item);
+        }
+        // 门店若没下发分类码，就把这些项归到「附加用品」一组，别把功能整个吞掉。
+        if(usable.length()==0)return unknown.length()==0?null:unknown;
+        return usable;
+    }
+    private JSONArray attachGroup(String code){
+        if(attachItems==null)return null;JSONArray group=new JSONArray();
+        for(int i=0;i<attachItems.length();i++){JSONObject item=attachItems.optJSONObject(i);if(item!=null&&code.equals(item.optString("categoryCode")))group.put(item);}
+        return group.length()==0?null:group;
+    }
+    /** 选套餐后弹附加洗剂：每组单选，「不加」是合法答案，默认项照原服务的 isDefault / extValue。 */
+    private void showAttachPicker(JSONObject base,String baseName){
+        final LinearLayout sheet=new LinearLayout(this);sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(22),dp(6),dp(22),dp(6));
+        final LinkedHashMap<String,RadioGroup> groups=new LinkedHashMap<>();
+        for(String code:new String[]{"1001","1002","1003",""}){
+            JSONArray group=attachGroup(code);if(group==null)continue;
+            String title=group.optJSONObject(0).optString("categoryName","");
+            if(title.isEmpty())title="1001".equals(code)?"洗衣液":"1003".equals(code)?"柔顺剂":code.isEmpty()?"附加用品":"除菌液";
+            TextView head=text(title,17,INK,true);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(14);sheet.addView(head,hp);
+            RadioGroup rg=new RadioGroup(this);rg.setOrientation(RadioGroup.VERTICAL);rg.setTag(code);
+            RadioButton none=new RadioButton(this);none.setId(View.generateViewId());none.setText("不加");none.setTextSize(14);none.setTextColor(MUTED);none.setTag(null);rg.addView(none);
+            RadioButton picked=none;
+            for(int i=0;i<group.length();i++){
+                JSONObject item=group.optJSONObject(i);if(item==null)continue;
+                String price=item.optString("price","");String label=item.optString("name","附加用品");
+                if(validMoney(price)&&new BigDecimal(price).signum()>0)label=label+"  ¥ "+price;
+                int copies=item.optInt("copies",1);if(copies>1)label=label+" × "+copies;
+                RadioButton option=new RadioButton(this);option.setId(View.generateViewId());option.setText(label);option.setTextSize(14);option.setTextColor(INK);option.setTag(item);rg.addView(option);
+                boolean byDefault=item.optBoolean("isDefault",false)||item.optInt("extValue",0)==1;
+                if(byDefault&&picked==none)picked=option;
+            }
+            rg.check(picked.getId());groups.put(code,rg);sheet.addView(rg);
+        }
+        ScrollView scroll=new ScrollView(this);scroll.addView(sheet);
+        new AlertDialog.Builder(this).setTitle(attachTitle())
+            .setView(scroll)
+            .setNegativeButton("不加，直接下单",(d,w)->{attachPicked.clear();previewOrder(base,baseName);})
+            .setPositiveButton("确认",(d,w)->{
+                attachPicked.clear();
+                for(Map.Entry<String,RadioGroup> entry:groups.entrySet()){
+                    int id=entry.getValue().getCheckedRadioButtonId();if(id==-1)continue;
+                    View view=entry.getValue().findViewById(id);
+                    Object tag=view==null?null:view.getTag();
+                    if(tag instanceof JSONObject)attachPicked.put(entry.getKey(),(JSONObject)tag);
+                }
+                previewOrder(base,baseName);
+            }).show();
+    }
+    private String attachTitle(){
+        boolean soap=attachGroup("1001")!=null,soft=attachGroup("1003")!=null;
+        if(!soap&&!soft&&attachGroup("")!=null)return "要加附加用品吗？";
+        if(soap&&soft)return "要加洗衣液或柔顺剂吗？";
+        if(soap)return "要加洗衣液吗？";
+        if(soft)return "要加柔顺剂吗？";
+        return "要加除菌液吗？";
+    }
+    private JSONArray attachOrderItems()throws Exception{
+        JSONArray items=new JSONArray();
+        for(JSONObject item:attachPicked.values()){
+            JSONObject extra=new JSONObject();
+            extra.put("goodsId",item.optString("goodsId"));extra.put("skuId",item.optString("skuId"));
+            // 原应用对附加项只填 goodsId / skuId / amount(=份数)，其余走服务端默认。
+            extra.put("amount",Integer.toString(Math.max(1,item.optInt("copies",1))));
+            extra.put("soldType","1");extra.put("num","1");extra.put("price","");
+            items.put(extra);
+        }
+        return items;
+    }
+    private String attachLabel(){
+        StringBuilder sb=new StringBuilder();
+        for(JSONObject item:attachPicked.values()){
+            String name=item.optString("name","");if(name.isEmpty())continue;
+            if(sb.length()>0)sb.append("、");sb.append(name);
+        }
+        return sb.toString();
+    }
+    private void chooseSku(JSONObject item,String name,JSONObject sku){
+        // 原应用 WashSkuAct.toOrder() 只在 sku.attach==1 时才拼附加项；字段缺省按「可加」处理。
+        boolean canAttach=attachItems!=null&&(sku==null||!sku.has("attach")||sku.optInt("attach",1)==1);
+        if(canAttach){showAttachPicker(item,name);return;}
+        previewOrder(item,name);
     }
     private void showSkus(JSONObject response)throws Exception{
         JSONArray skus=response.optJSONArray("data");if(skus==null)throw new IllegalStateException();
@@ -268,13 +387,13 @@ public final class LifeActivity extends Activity {
                     final JSONObject item=orderItem(sku,duration,duration);final String name=sku.optString("name","烘干")+" · 时长 "+duration+sku.optString("unit","");
                     LinearLayout c=card();c.addView(text(name,19,INK,true));gap(c,5);c.addView(text("¥ "+price,24,TEAL,true));
                     String desc=fixed.optString("desc","");if(!desc.isEmpty())pair(c,"说明",desc);
-                    button(c,"选择这个时长",true,v->previewOrder(item,name));available++;
+                    button(c,"选择这个时长",true,v->chooseSku(item,name,sku));available++;
                 }
             }else{
                 String price=sku.optString("price","");if(!validMoney(price))continue;
                 final JSONObject item=orderItem(sku,"1","1");final String name=sku.optString("name","洗衣服务");
                 LinearLayout c=card();c.addView(text(name,19,INK,true));gap(c,5);c.addView(text("¥ "+price,24,TEAL,true));
-                pair(c,"服务说明",sku.optString("feature",""));button(c,"选择这个服务",true,v->previewOrder(item,name));available++;
+                pair(c,"服务说明",sku.optString("feature",""));button(c,"选择这个服务",true,v->chooseSku(item,name,sku));available++;
             }
         }
         if(available==0){LinearLayout c=card();c.addView(text("暂无可选服务",19,INK,true));gap(c,8);c.addView(text("当前设备没有返回可用的普通洗护套餐，请稍后重试。",13,MUTED,false));}
@@ -287,7 +406,11 @@ public final class LifeActivity extends Activity {
     }
     private void previewOrder(JSONObject item,String name){
         if(busy)return;
-        JSONArray items=new JSONArray();items.put(item);selectedItems=items;selectedName=name;
+        JSONArray items=new JSONArray();items.put(item);
+        // 附加洗剂并进同一张订单：原应用 WashSkuAct.toOrder() 就是把主项 + 勾选的 AttachItem 拼成一个数组。
+        try{JSONArray extras=attachOrderItems();for(int i=0;i<extras.length();i++)items.put(extras.get(i));}catch(Exception ignored){}
+        String extra=attachLabel();
+        selectedItems=items;selectedName=extra.isEmpty()?name:name+" + "+extra;
         call("trade/preview/v4",ApiClient.form("items",items.toString(),"promotions","[]","isAutoSelectPromotion","0"),response->{
             JSONObject data=response.optJSONObject("data");if(data==null)throw new IllegalStateException();
             String amount=data.optString("realPrice","");if(!validMoney(amount))throw new IllegalStateException();quote=amount;combinedTrade=data.optInt("tradeType",-1)==2;

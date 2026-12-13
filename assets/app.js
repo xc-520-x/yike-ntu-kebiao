@@ -1854,7 +1854,7 @@
       ? '预计剩余 ' + leftMin + ' 分钟' + (L.name ? ' · ' + L.name : '')
         + (laundryError ? ' · 更新失败' : '')
       : laundryBusy ? '正在查询订单…' : laundryError === 'NO_LOGIN'
-        ? '登录校园生活后显示进度' : laundryError ? '订单刷新失败 · 点击查看' : '点击扫码启动');
+        ? '点击登录校园生活' : laundryError ? '订单刷新失败 · 点击查看' : '点击进入 · 洗衣 洗澡 饮水');
   }
 
   /** 洗衣剩余时间：学校生活服务订单，失败保留预计结束时间并标出状态。 */
@@ -2053,8 +2053,16 @@
       refreshPower();
     });
     bind('#powerSwap', e => { e.stopPropagation(); openRoomPicker(); });
-    // 首页两张生活卡
-    bind('#cardLaundry', () => openScanner('orders'));
+    // 首页「校园生活」：没登录先进登录页，登录完落在扫一扫；已登录直接进扫一扫
+    bind('#cardLaundry', () => {
+      const hasLife = window.NTU && typeof window.NTU.lifeLogged === 'function' && window.NTU.lifeLogged();
+      if (!hasLife) {
+        if (window.NTU && typeof window.NTU.openLife === 'function') { window.NTU.openLife('login'); return; }
+        switchView('life'); return;
+      }
+      if (window.NTU && typeof window.NTU.openLife === 'function') { window.NTU.openLife(''); return; }
+      switchView('life');
+    });
     // 校园卡充值：缴费平台同一会话，能付款，不是查余额
     // 校园卡付款：由今日校园的扫一扫完成扣款，我们只负责一站直达（自动点掉它的「扫一扫」）
     bind('#btnCardPay', () => {

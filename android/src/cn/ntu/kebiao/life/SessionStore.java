@@ -13,10 +13,10 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /** Tokens stay in app-private storage, encrypted with a device-bound key. */
-final class SessionStore {
+public final class SessionStore {
     private static final String ALIAS="lifelite_session_v1";
     private final SharedPreferences prefs;
-    SessionStore(Context context){prefs=context.getSharedPreferences("session",Context.MODE_PRIVATE);}
+    public SessionStore(Context context){prefs=context.getSharedPreferences("session",Context.MODE_PRIVATE);}
     private SecretKey key() throws Exception {
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
         if(!store.containsAlias(ALIAS)){
@@ -35,7 +35,7 @@ final class SessionStore {
             .putString("session",Base64.encodeToString(encrypted,Base64.NO_WRAP)).commit();
         if(!ok)throw new IllegalStateException("无法保存登录状态");
     }
-    synchronized String token(){
+    public synchronized String token(){
         String data=prefs.getString("session","");if(data.isEmpty())return "";
         try{
             Cipher c=Cipher.getInstance("AES/GCM/NoPadding");

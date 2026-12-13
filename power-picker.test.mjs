@@ -82,7 +82,7 @@ ok('原生: 校园卡点击走 launcher intent 兜底', /launchIntentFor\(/.test
 ok('原生: 校园卡点击提示无障碍', /无障碍/.test(main));
 
 /* ---- 版本 ---- */
-ok('版本 2.0.74 / 113', /versionCode="113"/.test(man) && /versionName="2\.0\.74"/.test(man));
+ok('版本 2.0.76 / 115', /versionCode="115"/.test(man) && /versionName="2\.0\.76"/.test(man));
 
 console.log(`电费登录壳回归：${pass} 项通过，${fails.length} 项失败`);
 if (fails.length) { fails.forEach(f => console.log('  x ' + f)); process.exit(1); }
