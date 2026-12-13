@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">医刻</string>
+    <string name="card_service_desc">读取今日校园里的校园卡余额（只读文本，不联网；可在设置里随时关闭）</string>
+</resources>

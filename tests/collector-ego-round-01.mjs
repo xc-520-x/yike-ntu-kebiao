@@ -1,0 +1,15 @@
+const task=await taskSpace('collector-ntu-regression-20261201');
+console.log('TASKSPACE',task.spaceId);
+const page=task.page('p1');await page.goto('http://127.0.0.1:8137/tests/collector-regression.html');
+const fs=await import('node:fs/promises');const root='C:/Users/1/Documents/deepseek-harness/default-workspace/ntu-kebiao/';
+const observer=await fs.readFile(root+'android/assets/jw-observe.js','utf8');const collector=await fs.readFile(root+'android/assets/jw-auto.js','utf8');
+await page.evaluate('window.prompt=m=>{window.__P=m;return ""}');await page.evaluate(observer);
+await page.evaluate(collector);
+console.log('FIRST',await page.evaluate('JSON.parse(window.__P.slice(13)).courses.length'));
+await page.evaluate(`window.kbList=[{kcmc:'NTU异步课',xm:'欧阳老师',cdmc:'南楼101',xqj:'2',jcs:'6-7',jcor:'2-7',zcd:'1-16周'}];setTimeout(()=>{var table=document.createElement('table');table.innerHTML='<tr><th>节次</th><th>周一</th><th>周二</th><th>周三</th></tr><tr><td>第9节</td><td>延迟DOM课<br>1-8周<br>D601</td><td></td><td></td></tr>';document.body.append(table)},80)`);
+await page.waitForFunction(()=>document.body.innerText.includes('延迟DOM课'));
+await page.evaluate(collector);
+const result=await page.evaluate(`(()=>{var p=JSON.parse(window.__P.slice(13));return {count:p.courses.length,ntu:p.courses.find(c=>c.name==='NTU异步课'),delayed:p.courses.some(c=>c.name==='延迟DOM课'),stats:p.stats}})()`);
+console.log('ASYNC',JSON.stringify(result));
+if(result.count!==10||result.ntu?.start!==6||result.ntu?.span!==2||!result.delayed)throw Error('Async/global regression');
+console.log('PASS ego独立TaskSpace DOM/iframe/异步重复采样/NTU jcs优先级');

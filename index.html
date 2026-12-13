@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#174b8e">
+<title>医刻 · 南通大学</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/ui.css">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+</head>
+<body>
+
+<!-- 首页：仿参考图一，去掉教务与服务 -->
+<section id="homeView" class="view">
+  <header class="home-head">
+    <div><div class="greet" id="greet">早上好</div><div class="home-date" id="homeDate">第 1 周 · 周一</div></div>
+    <div class="home-tools">
+      <button id="btnScan" aria-label="扫一扫付款" title="扫一扫付款">⌗</button>
+    </div>
+  </header>
+  <div class="home-body">
+    <div class="next-card" id="nextCard"></div>
+    <h3 class="home-sec">资产与宿舍</h3>
+    <div class="life-grid">
+      
+      <button class="life-card asset-card" id="cardWalletAuto"><span class="life-name">校园卡余额</span><span class="asset-num" id="walletAutoNum">——</span><span class="life-sub" id="walletAutoSub">点开开启无障碍读取</span></button>
+<button class="life-card asset-card" id="cardPower"><span class="life-name">宿舍电量</span><span class="asset-num" id="powerNum">——</span><span class="life-sub" id="powerSub">点开选择房间</span><span class="life-swap" id="powerSwap">更换</span></button>
+    </div>
+    <button class="wallet-enable hidden" id="btnEnableA11y" type="button">一键开启无障碍 · 自动读校园卡余额</button>
+    <h3 class="home-sec">校园生活</h3>
+    <div class="life-grid">
+      
+      <button class="life-card life-row" id="cardLaundry"><span class="life-ico">◉</span><span class="life-text"><span class="life-name">校园洗衣</span><span class="life-sub" id="laundrySub">点击扫码启动</span></span></button>
+    </div>
+    <div class="home-blank" aria-hidden="true"></div>
+  </div>
+</section>
+
+<!-- 课表：仿参考图二 -->
+<section id="scheduleView" class="view hidden">
+  <header class="sched-head">
+    <div class="sched-title"><span id="weekPick" class="week-big">第 1 周</span><span id="termText" class="term-text"></span></div>
+    <div class="sched-actions"><button id="btnScheduleImport" class="primary" title="登录南通大学教务，导入本学期课表">教务导入</button><button id="btnToday">本周</button></div>
+  </header>
+  <div class="week-strip" id="weekStrip" role="tablist" aria-label="选择周次"></div>
+  <div class="date-strip" id="gridHead"></div>
+  <div class="timetable" aria-label="七天课程表"><div class="grid-body"><div class="time-col" id="timeCol"></div><div class="lanes" id="lanes"></div><div class="blocks" id="blocks"></div></div></div>
+</section>
+
+<section id="coursesView" class="view hidden"><div class="page-heading"><div><p class="eyebrow">本学期</p><h2>全部课程 <span id="courseCount"></span></h2></div></div><label class="search-box"><span>⌕</span><input id="courseSearch" type="search" placeholder="搜索课程、教室或教师" autocomplete="off"></label><div id="allCourses" class="course-list"></div></section>
+<section id="importView" class="view hidden"><div class="page-heading"><div><p class="eyebrow">课程同步</p><h2>导入课表</h2></div></div><div class="import-intro"><span class="feature-icon">⇩</span><h3>把这学期的课带进来</h3><p>登录南通大学统一身份认证（authserver）读取课表，先预览完整课程，再确认覆盖。密码只在这台手机的系统浏览器会话里用一次，不写入课表、不落盘。</p><button id="btnImport" class="btn primary">登录教务自动导入</button></div><div class="info-note">导入后可在「全部课程」核对课程名称、地点、教师和周次。</div></section>
+<section id="lifeView" class="view hidden"><div class="page-heading"><div><p class="eyebrow">校园生活</p><h2>洗衣 · 洗澡 · 饮水</h2></div></div><div class="import-intro"><span class="feature-icon">✦</span><h3>扫码启动校园设备</h3><p>洗澡、饮水、洗衣烘干的扫码与订单在独立原生页面里。</p><button id="btnLifeOpen" class="btn primary">打开校园生活</button></div><div class="import-intro"><span class="feature-icon">▦</span><h3>校园卡</h3><p>余额由今日校园签发，付款走它的扫一扫。充值在缴费平台里完成。</p><button id="btnCardPay" class="btn primary">校园卡付款 · 扫一扫</button><button id="btnCardRecharge" class="btn">校园卡充值</button></div></section>
+<section id="moreView" class="view hidden">
+  <div class="page-heading"><div><p class="eyebrow">我的</p><h2>设置</h2></div></div>
+
+  <div class="me-top">
+    <div class="me-avatar">医</div>
+    <div class="me-info">
+      <div class="me-name" id="meName">医刻</div>
+      <div class="me-sub" id="meSub">第 1 周 · 课程表</div>
+    </div>
+  </div>
+
+  <div class="me-sec">课表</div>
+  <div class="me-list">
+    <button class="me-row" id="meRowSettings"><span class="me-ico">◷</span><span class="me-t">课表设置</span><span class="me-v" id="meSettingsV"></span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowTime"><span class="me-ico">≡</span><span class="me-t">作息时间</span><span class="me-v" id="meTimeV"></span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowAdd"><span class="me-ico">＋</span><span class="me-t">添加课程</span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowInsight"><span class="me-ico">◎</span><span class="me-t">课表洞察</span><span class="me-v" id="meInsightV"></span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowAll"><span class="me-ico">▤</span><span class="me-t">全部课程</span><span class="me-v" id="meAllV"></span><span class="me-arrow">›</span></button>
+  </div>
+
+  <div class="me-sec">外观</div>
+  <div class="me-list">
+    <button class="me-row" id="meRowLight"><span class="me-ico">☀</span><span class="me-t">浅色模式</span><span class="me-check" data-theme-mark="light"></span></button>
+    <button class="me-row" id="meRowDark"><span class="me-ico">☾</span><span class="me-t">深色模式</span><span class="me-check" data-theme-mark="dark"></span></button>
+    <button class="me-row" id="meRowAuto"><span class="me-ico">◐</span><span class="me-t">跟随系统</span><span class="me-check" data-theme-mark="auto"></span></button>
+  </div>
+
+  <div class="me-sec">其它</div>
+  <div class="me-list">
+    <button class="me-row" id="meRowExport"><span class="me-ico">⇩</span><span class="me-t">导出与备份</span><span class="me-v">JSON · ICS · 图片</span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowA11y"><span class="me-ico">◎</span><span class="me-t">无障碍读数权限</span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowPrivacy"><span class="me-ico">▤</span><span class="me-t">隐私政策与用户协议</span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowDiag"><span class="me-ico">⌁</span><span class="me-t">导出诊断报告</span><span class="me-v" id="meVerV"></span><span class="me-arrow">›</span></button>
+  </div>
+
+</section>
+
+<section id="expressView" class="view hidden">
+  <div class="page-heading"><div><p class="eyebrow">校园快递</p><h2>取件</h2></div></div>
+  <div class="import-intro">
+    <span class="feature-icon">▤</span>
+    <h3>身份码 · 待取件 · 代取</h3>
+    <p id="expressNote">身份码和包裹列表由菜鸟驿站签发，需要你的淘宝登录态。浏览器里没有这个登录态，所以这里只作说明；手机上打开本应用才能取码。</p>
+    <button id="btnExpressOpen" class="btn primary">在 App 内打开</button>
+  </div>
+  <section class="hero">
+    <div class="card"><h2>身份码</h2><div class="hint" id="expressIdHint">在 App 内登录淘宝后，这里会显示一屏条形码。</div></div>
+    <div class="card"><h2>待取件</h2><div class="hint" id="expressPkgHint">只显示还在驿站的包裹；已取件会筛掉。</div></div>
+  </section>
+</section>
+
+<!-- 首次启动隐私政策同意（应用商店硬要求：同意前不得联网取数） -->
+<div id="consentGate" class="consent-gate hidden" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+  <div class="consent-card">
+    <h2 id="consentTitle">隐私政策与用户协议</h2>
+    <p class="consent-lead">欢迎使用「医刻」。开始之前，请阅读并同意下面两份文件。</p>
+    <div class="consent-body">
+      <p><strong>一句话说明：</strong>医刻没有自建服务器，不收集、不上传、不转卖你的任何个人信息。学号、密码、校园卡信息只保存在这台手机本地，用 Android Keystore 加密。</p>
+      <p><strong>会用到的权限：</strong>网络（访问学校官方系统）、相机（扫一扫）、位置（仅用于校园洗衣设备定位，不记录轨迹）、通知（电量提醒）。</p>
+      <p><strong>无障碍服务：</strong>仅在「今日校园」里按文字点击，用来直达校园卡页和读取余额，不采集其他应用内容。可以随时在系统设置里关掉，关掉后其他功能照常可用。</p>
+    </div>
+    <div class="consent-links">
+      <a href="#" id="consentPrivacy">《隐私政策》</a>
+      <a href="#" id="consentTerms">《用户协议》</a>
+    </div>
+    <div class="consent-actions">
+      <button class="btn" id="consentDeny">不同意</button>
+      <button class="btn primary" id="consentAgree">同意并继续</button>
+    </div>
+  </div>
+</div>
+
+<nav class="bottom-nav" aria-label="主要导航">
+  <button data-view="home" class="active" aria-current="page"><span class="nav-icon">⌂</span>首页</button>
+  <button data-view="schedule"><span class="nav-icon">▦</span>课表</button>
+  <button id="navExpress" data-view="express"><span class="nav-icon">▤</span>快递</button>
+  <button data-view="more"><span class="nav-icon">☺</span>我的</button>
+</nav>
+<div class="toast" id="toast" role="status"></div><div id="sheetHost"></div>
+<script src="assets/core.js"></script><script src="assets/preset-ntu.js"></script><script src="assets/holiday-data.js"></script><script src="assets/app.js"></script>
+</body>
+</html>

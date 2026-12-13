@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>南通大学 - 我的课表</title>
+<style>
+  body { font: 14px/1.5 system-ui, "Microsoft YaHei", sans-serif; padding: 24px; }
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid #ccc; padding: 6px; vertical-align: top; width: 120px; }
+  th { background: #f2f4f8; }
+  .kbcontent1 { color: #1a4f9c; }
+</style>
+</head>
+<body>
+<h2>2026-2027 学年第一学期 第 12 周</h2>
+<!-- 模拟正方教务系统课表表格结构：rowspan 合并节次、一格多课用 ---- 分隔 -->
+<table id="kbtable">
+  <tr>
+    <th>节次</th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th><th>星期六</th><th>星期日</th>
+  </tr>
+  <tr>
+    <td>第1节</td>
+    <td rowspan="2"><div class="kbcontent1">高等数学A(一)<br>张建国<br>1-16周<br>教1-201</div></td>
+    <td rowspan="2"><div class="kbcontent1">程序设计基础(C)<br>王磊<br>1-16周<br>教2-105</div></td>
+    <td></td><td></td><td></td><td></td><td></td>
+  </tr>
+  <tr>
+    <td>第2节</td>
+    <td></td><td></td><td></td><td></td><td></td>
+  </tr>
+  <tr>
+    <td>第3节</td>
+    <td></td>
+    <td rowspan="2"><div class="kbcontent1">体育(篮球)<br>赵鹏<br>1-16周<br>体育馆</div></td>
+    <td rowspan="2"><div class="kbcontent1">电路分析<br>刘洋<br>1-16周<br>工科楼203</div></td>
+    <td></td><td></td><td></td><td></td>
+  </tr>
+  <tr>
+    <td>第4节</td>
+    <td></td><td></td><td></td><td></td><td></td>
+  </tr>
+  <tr>
+    <td>第5节</td>
+    <td>
+      <div class="kbcontent1">形势与政策<br>马晓<br>5,9,13周<br>教1-101</div>
+      ----
+      <div class="kbcontent1">大学化学实验<br>郑华<br>3-14双周<br>实验楼B204</div>
+    </td>
+    <td></td><td></td><td></td><td></td><td></td><td></td>
+  </tr>
+  <tr>
+    <td>第6节</td>
+    <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+  </tr>
+</table>
+<script src="../tools/ntu-export.user.js"></script>
+</body>
+</html>

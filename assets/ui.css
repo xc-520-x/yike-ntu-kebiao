@@ -1,0 +1,467 @@
+/* ═══════════════════════════════════════════════════════════════════
+   非首页视觉层（Apple HIG / iOS 26 Liquid Glass 取向）
+   —— 只覆盖 课表 / 全部课程 / 导入 / 校园生活 / 我的 / 快递 / 弹层。
+      首页（#homeView）一条规则都不动。
+   取向来源：
+     · Apple HIG「大标题 + 分组列表 + 连续圆角」
+     · conorluddy/LiquidGlassReference（★348）：玻璃只用于导航/浮层，不用于内容层；
+       同心圆角；触控目标 ≥44pt；尊重减少透明度/减少动态效果
+     · lingion/sleepy-ios、Kelejun/XATUHelper（SwiftUI 校园 App）的信息层级
+   兼容性：全部用 rgba + var()，不用 color-mix/oklch，Android 7 的 WebView 也能吃。
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── 设计令牌（只新增，不动首页用的旧变量） ───────────────────────── */
+:root{
+  --r-lg:24px; --r-md:18px; --r-sm:12px; --r-pill:999px;
+  --pad-page:20px;
+  --hair:rgba(31,36,48,.09);
+  --glass:rgba(255,255,255,.78);
+  --fill-1:rgba(31,36,48,.05);
+  --fill-2:rgba(31,36,48,.09);
+  --accent-shadow:rgba(47,111,208,.42);
+  --elev-1:0 1px 2px rgba(11,18,32,.04),0 8px 24px -12px rgba(11,18,32,.14);
+  --elev-2:0 2px 6px rgba(11,18,32,.06),0 18px 40px -16px rgba(11,18,32,.24);
+  --ease:cubic-bezier(.32,.72,0,1);
+  --t-fast:180ms; --t-base:260ms;
+}
+
+/* ── 视图进入：克制淡入（原来是 4px 位移 + .4 透明度） ─────────────── */
+.view{animation:fade-soft var(--t-base) var(--ease)}
+@keyframes fade-soft{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.empty{color:var(--muted);font-size:13px}
+
+/* ══ 大标题页眉（全部课程 / 导入 / 校园生活 / 我的 / 快递） ══════════ */
+.view:not(#homeView) .page-heading{padding:26px var(--pad-page) 14px}
+.view:not(#homeView) .page-heading h2{
+  font-size:34px;line-height:1.12;font-weight:800;letter-spacing:-.9px;
+  display:flex;align-items:baseline;gap:10px;
+}
+.view:not(#homeView) .page-heading h2 span{
+  font-size:13px;font-weight:600;color:var(--muted);letter-spacing:0;
+  font-variant-numeric:tabular-nums;
+}
+.view:not(#homeView) .eyebrow{
+  font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--muted);margin:0 0 6px;opacity:.85;
+}
+
+/* ══ 搜索框：inset 胶囊，无描边，聚焦才出焦点环 ═══════════════════════ */
+.search-box{
+  margin:0 var(--pad-page) 16px;padding:0 14px;min-height:44px;
+  background:var(--fill-1);border:0;border-radius:var(--r-sm);
+  transition:background var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);
+}
+.search-box:focus-within{background:var(--card);box-shadow:0 0 0 3px var(--accent-soft)}
+.search-box span{font-size:17px;opacity:.55}
+.search-box input{font-size:15px}
+
+/* ══ 全部课程：连续圆角卡 + 4px 色条，数字等宽 ══════════════════════ */
+.course-list{gap:12px;padding:0 var(--pad-page) calc(110px + env(safe-area-inset-bottom))}
+.course-item{
+  position:relative;border:0;border-radius:var(--r-md);
+  padding:16px 18px 16px 24px;box-shadow:var(--elev-1);
+  transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);
+}
+.course-item::before{
+  content:'';position:absolute;left:11px;top:16px;bottom:16px;width:4px;
+  border-radius:2px;background:var(--course-color,var(--accent));
+}
+.course-item:active{transform:scale(.975)}
+.course-item:focus-visible{outline:3px solid var(--accent-soft);outline-offset:2px}
+.ci-head h3{font-size:17px;font-weight:700;letter-spacing:-.2px}
+.ci-weeks{
+  font-size:12px;font-weight:650;padding:4px 10px;border-radius:var(--r-pill);
+  background:var(--fill-1);color:var(--text);font-variant-numeric:tabular-nums;
+}
+.ci-room{font-size:14px;margin-top:8px;display:flex;align-items:center;gap:7px}
+.ci-room::before{
+  content:'';width:5px;height:5px;border-radius:50%;flex:0 0 auto;
+  background:var(--muted);opacity:.6;
+}
+.ci-room.missing::before{background:var(--danger)}
+.ci-meta{font-size:13px;margin-top:5px;line-height:1.5}
+
+/* ══ 导入 / 生活 / 快递：功能入口卡（图标渐变瓷片） ═══════════════════ */
+.view:not(#homeView) .import-intro{
+  margin:0 var(--pad-page);padding:34px 24px 28px;
+  border:0;border-radius:var(--r-lg);box-shadow:var(--elev-1);
+}
+.view:not(#homeView) .import-intro + .import-intro{margin-top:14px}
+.view:not(#homeView) .feature-icon{
+  width:64px;height:64px;border-radius:20px;font-size:30px;color:#fff;
+  background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,0)),var(--accent);
+  box-shadow:0 10px 22px -10px var(--accent-shadow);
+}
+.view:not(#homeView) .import-intro h3{font-size:21px;font-weight:750;letter-spacing:-.3px;margin:18px 0 8px}
+.view:not(#homeView) .import-intro p{font-size:14px;line-height:1.62;max-width:30em;margin:0 auto}
+/* 入口卡里的按钮：整行宽度，卡内多个按钮之间留 10px
+   （顺序很重要：先给全部按钮铺满，再给「非首个」按钮加间距） */
+.view:not(#homeView) .import-intro .btn{display:block;width:100%;margin-top:14px}
+.view:not(#homeView) .import-intro .btn + .btn{margin-top:10px}
+
+/* 次要说明：inset 分组便签 */
+.info-note{
+  margin:14px var(--pad-page) 0;padding:13px 16px;border:0;border-radius:var(--r-md);
+  background:var(--fill-1);font-size:13px;line-height:1.55;color:var(--muted);
+}
+
+/* ══ 我的 / 快递：分组卡片（表头小字大写，行 ≥46px，分隔线内缩） ═════ */
+.hero{gap:14px;padding:0 var(--pad-page)}
+.view:not(#homeView) .card{
+  border:0;border-radius:var(--r-lg);padding:18px 20px;box-shadow:var(--elev-1);
+}
+.view:not(#homeView) .card h2{
+  font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);margin:0 0 12px;
+}
+.today-list li{
+  min-height:46px;align-items:center;gap:12px;padding:10px 0;font-size:14px;
+  border-bottom:1px solid var(--hair);
+}
+.today-list .t{
+  color:var(--muted);width:52px;font-size:13px;font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.today-list .n{font-weight:600}
+.today-list .r{font-size:12px;color:var(--muted);text-align:right}
+/* 「我的」页：下一节课做成一张有层次的卡（课程名 + 倒计时胶囊 + 三段式信息） */
+#nextBody{font-size:15px;line-height:1.6}
+#nextBody .next-main{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+#nextBody .next-name{font-size:18px;font-weight:750;letter-spacing:-.3px;line-height:1.3}
+#nextBody .pill{
+  flex:0 0 auto;font-size:12px;font-weight:650;padding:4px 10px;border-radius:var(--r-pill);
+  background:var(--accent-soft);color:var(--accent);
+}
+#nextBody .next-meta{
+  display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;
+  font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;
+}
+#nextBody .next-meta span{white-space:nowrap}
+#nextBody .empty{display:block;padding:6px 0}
+
+/* ══ 课表页：大号周次 + 胶囊按钮 + 日期条与课表合成一张卡 ═══════════ */
+.sched-head{padding:22px var(--pad-page) 14px;align-items:flex-end}
+/* 周次横向条：20 周胶囊，当前周高亮；用原生横向滚动，不做虚拟列表（20 个节点不心疼） */
+.week-strip{
+  display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;
+  padding:0 var(--pad-page) 12px;margin:0;
+  scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+}
+.week-strip::-webkit-scrollbar{display:none}
+.week-strip button{
+  flex:0 0 auto;min-width:52px;height:34px;padding:0 12px;margin:0;
+  border-radius:var(--r-pill);border:1px solid var(--hair);
+  background:var(--fill-2);color:var(--muted);
+  font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;
+  scroll-snap-align:center;
+  transition:transform var(--t-fast) var(--ease),background var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
+}
+.week-strip button:active{transform:scale(.94)}
+.week-strip button.on{
+  background:var(--accent);color:#fff;border-color:transparent;
+  box-shadow:0 8px 16px -10px var(--accent-shadow);
+}
+.sched-title{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.week-big{font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-.9px}
+.term-text{font-size:13px;color:var(--muted);margin-left:0}
+.sched-actions{display:flex;gap:8px;flex:0 0 auto}
+.sched-actions button{
+  min-height:38px;padding:0 16px;border-radius:var(--r-pill);
+  font-size:13px;font-weight:650;margin-left:0;
+  background:var(--fill-2);color:var(--text);
+  transition:transform var(--t-fast) var(--ease),background var(--t-fast) var(--ease);
+}
+.sched-actions button:active{transform:scale(.94)}
+.sched-actions button.primary{
+  background:var(--accent);color:#fff;border:0;
+  box-shadow:0 8px 18px -10px var(--accent-shadow);
+}
+.date-strip{
+  margin:0 var(--pad-page) 0;padding:12px 0 10px;
+  border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:none;
+  border-bottom:1px solid var(--hair);
+}
+.timetable{
+  margin:0 var(--pad-page);border-radius:0 0 var(--r-lg) var(--r-lg);
+  box-shadow:var(--elev-1);
+}
+.date-month b{font-size:26px;font-weight:800;letter-spacing:-.5px}
+.dhead{font-size:11px;padding:2px 0}
+.dhead b{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.dhead.today b{color:var(--accent)}
+.dhead.today .dot{background:var(--accent)}
+.tcell b{font-variant-numeric:tabular-nums}
+.blk{border-radius:10px;transition:transform var(--t-fast) var(--ease)}
+.blk:active{transform:scale(.96)}
+.nowline{border-radius:2px;box-shadow:0 0 0 1px rgba(228,87,87,.25)}
+
+/* ══ 按钮：44px 触控高度，按压回弹 ════════════════════════════════ */
+.btn{
+  min-height:44px;padding:0 18px;border-radius:14px;border:0;
+  font-size:15px;font-weight:650;letter-spacing:-.1px;
+  background:var(--fill-2);color:var(--text);
+  transition:transform var(--t-fast) var(--ease),opacity var(--t-fast) var(--ease),filter var(--t-fast) var(--ease);
+}
+.btn:active{transform:scale(.96)}
+.btn.primary{
+  background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0)),var(--accent);
+  color:#fff;box-shadow:0 10px 22px -12px var(--accent-shadow);
+}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn.danger{background:rgba(224,90,90,.14);color:var(--danger)}
+.btn:disabled,.btn[aria-disabled=true]{opacity:.45;filter:saturate(.6);pointer-events:none}
+
+/* ══ 弹层（Sheet）：同心圆角 + 贴底玻璃操作条 + 抓取柄 ═════════════ */
+.sheet-mask{
+  background:rgba(11,18,32,.30);
+  -webkit-backdrop-filter:blur(6px) saturate(140%);
+  backdrop-filter:blur(6px) saturate(140%);
+}
+.sheet{
+  width:min(600px,100%);max-height:88dvh;border-radius:28px 28px 0 0;
+  padding:14px 20px calc(20px + env(safe-area-inset-bottom));
+  box-shadow:var(--elev-2);
+  animation:sheet-up var(--t-base) var(--ease);
+}
+@keyframes sheet-up{from{transform:translateY(24px) scale(.985);opacity:.6}to{transform:none;opacity:1}}
+.sheet:before{width:38px;height:5px;border-radius:3px;background:var(--fill-2);margin:0 auto 16px}
+.sheet h3{font-size:22px;font-weight:800;letter-spacing:-.4px;margin:0 0 18px}
+.sheet .row{margin-bottom:16px}
+.sheet label{font-size:12px;font-weight:650;letter-spacing:.02em;color:var(--muted);margin-bottom:7px}
+.sheet input,.sheet select,.sheet textarea{
+  min-height:44px;padding:11px 13px;border:0;border-radius:var(--r-sm);
+  background:var(--fill-1);font-size:15px;
+  transition:background var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);
+}
+.sheet textarea{min-height:160px;font-size:13px;line-height:1.55}
+.sheet input:focus,.sheet select:focus,.sheet textarea:focus{
+  outline:none;background:var(--card);box-shadow:0 0 0 3px var(--accent-soft);
+}
+.foot{
+  position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));
+  margin:20px -20px calc(-20px - env(safe-area-inset-bottom));
+  padding:12px 20px calc(16px + env(safe-area-inset-bottom));
+  background:var(--glass);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+  backdrop-filter:blur(18px) saturate(160%);
+  border-top:1px solid var(--hair);
+}
+.foot .btn{flex:1 1 auto}
+.hint{font-size:12px;line-height:1.55;margin-top:8px}
+
+/* 金额小胶囊（充值用） */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}
+.chip{
+  appearance:none;-webkit-appearance:none;cursor:pointer;
+  padding:9px 16px;border-radius:999px;border:1px solid var(--hair);
+  background:var(--card);color:var(--ink);
+  font-size:14px;font-weight:650;letter-spacing:-.01em;
+  transition:background .16s ease,color .16s ease,border-color .16s ease;
+}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip:active{transform:scale(.97)}
+
+/* 分段控制器：一格胶囊 + 选中白片 */
+.seg{
+  display:flex;gap:2px;flex-wrap:nowrap;overflow:auto;scrollbar-width:none;
+  padding:3px;border-radius:12px;background:var(--fill-1);
+}
+.seg::-webkit-scrollbar{display:none}
+.seg button{
+  flex:1 0 auto;padding:8px 14px;border:0;background:transparent;border-radius:9px;
+  font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;
+  transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
+}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(11,18,32,.12)}
+/* 调色板：尺寸由内联样式决定，这里只把 padding 归零 */
+.seg .sw{padding:0;flex:0 0 auto;border-radius:9px}
+
+/* 分组行（洞察 / 预览） */
+.insight-grid{gap:0;margin:16px 0;border-radius:var(--r-md);background:var(--fill-1);overflow:hidden}
+.insight-row{
+  min-height:46px;padding:12px 16px;border:0;border-radius:0;background:transparent;
+  border-bottom:1px solid var(--hair);font-size:14px;
+}
+.insight-row:last-child{border-bottom:0}
+.insight-row b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+.preview-summary{padding:14px 16px;border-radius:var(--r-md);font-size:14px;line-height:1.55}
+.preview-list{gap:10px}
+
+/* 表格（提醒设置）：表头小字大写 */
+.bell{font-size:13px}
+.bell th{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px 4px}
+.bell td{padding:8px 4px}
+.bell input{min-height:38px;border-radius:10px;background:var(--fill-1);border:0;padding:6px 10px}
+
+/* ══ Toast：胶囊 + 玻璃 ═════════════════════════════════════════ */
+.toast{
+  bottom:calc(96px + env(safe-area-inset-bottom));padding:11px 20px;border-radius:var(--r-pill);
+  background:rgba(31,36,48,.86);
+  -webkit-backdrop-filter:blur(14px) saturate(150%);
+  backdrop-filter:blur(14px) saturate(150%);
+  box-shadow:var(--elev-2);font-size:14px;font-weight:600;
+  transition:opacity var(--t-base) var(--ease),transform var(--t-base) var(--ease);
+}
+
+/* ══ 深色：玻璃与阴影降饱和 ═══════════════════════════════════════ */
+[data-theme=dark]{
+  --hair:rgba(255,255,255,.11);
+  --glass:rgba(26,30,38,.82);
+  --fill-1:rgba(255,255,255,.07);
+  --fill-2:rgba(255,255,255,.12);
+  --accent-shadow:rgba(127,169,232,.35);
+  --elev-1:0 1px 2px rgba(0,0,0,.4),0 10px 28px -14px rgba(0,0,0,.55);
+  --elev-2:0 2px 8px rgba(0,0,0,.5),0 22px 48px -18px rgba(0,0,0,.75);
+}
+[data-theme=dark] .sched-actions button{background:var(--fill-2)}
+[data-theme=dark] .seg button.on{background:#2a303a}
+
+/* ══ 宽屏：内容居中，两侧留呼吸 ═══════════════════════════════════ */
+@media(min-width:700px){
+  .view:not(#homeView) .page-heading,
+  .view:not(#homeView) .import-intro,
+  .view:not(#homeView) .info-note,
+  .search-box,.course-list,.hero,.date-strip,.timetable{
+    max-width:640px;margin-left:auto;margin-right:auto;
+  }
+  .view:not(#homeView) .import-intro + .import-intro{margin-top:14px}
+}
+
+/* ══ 无障碍：尊重系统设置 ═════════════════════════════════════════ */
+@media(prefers-reduced-motion:reduce){
+  .view,.sheet,.blk,.btn,.course-item,.sched-actions button{animation:none!important;transition:none!important}
+}
+@media(prefers-reduced-transparency:reduce){
+  .sheet-mask,.foot,.toast{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .foot{background:var(--card)}
+  .sheet-mask{background:rgba(11,18,32,.6)}
+}
+/* 鼠标悬浮才提亮，触屏不抖 */
+@media(hover:hover){
+  .btn:hover{filter:brightness(1.04)}
+  .course-item:hover{box-shadow:var(--elev-2)}
+}
+
+
+/* ═══════════════════════════════════════════════════
+   我的（设置页）+ 浅色/深色/跟随系统 三态主题
+   变量收敛在 :root / [data-theme=dark] / auto 媒体查询三处，
+   所有颜色走 var()，不动首页任何结构。
+   ═══════════════════════════════════════════════════ */
+
+/* ── 浅色：纯白卡 ── */
+html[data-theme-mode=light]{
+  --me-card:#ffffff;
+  --me-text:#15181d;
+  --me-muted:#7b8290;
+  --me-line:#eceef2;
+  --me-sec:#8a909c;
+}
+/* ── 深色 ── */
+[data-theme=dark]{
+  --me-card:#171b21;
+  --me-text:#eef1f6;
+  --me-muted:#9aa2b0;
+  --me-line:#262b34;
+  --me-sec:#78808d;
+}
+/* ── 跟随系统：深色 ── */
+@media (prefers-color-scheme: dark){
+  html[data-theme-mode=auto]{
+    --me-card:#171b21;
+    --me-text:#eef1f6;
+    --me-muted:#9aa2b0;
+    --me-line:#262b34;
+    --me-sec:#78808d;
+  }
+}
+
+#moreView{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+#moreView .page-heading{padding:18px 18px 4px}
+
+.me-top{
+  display:flex;align-items:center;gap:14px;
+  margin:8px 14px 2px;padding:16px;
+  background:var(--card);border-radius:18px;box-shadow:var(--shadow);
+}
+.me-avatar{
+  width:52px;height:52px;border-radius:16px;flex:0 0 auto;
+  display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent);
+  font-size:22px;font-weight:800;
+}
+.me-info{min-width:0}
+.me-name{font-size:17px;font-weight:750;line-height:1.3}
+.me-sub{font-size:12px;color:var(--muted);margin-top:2px}
+
+.me-sec{
+  font-size:12px;font-weight:700;color:var(--muted);
+  padding:20px 20px 8px;
+}
+.me-list{
+  margin:0 14px;background:var(--card);
+  border-radius:16px;overflow:hidden;box-shadow:var(--shadow);
+}
+.me-row{
+  display:flex;align-items:center;gap:12px;width:100%;min-height:52px;
+  padding:14px 16px;text-align:left;background:none;border:0;
+  color:var(--text);font-size:14.5px;
+  border-bottom:1px solid var(--line);
+}
+.me-row:last-child{border-bottom:0}
+.me-row:active{background:rgba(127,140,160,.10)}
+.me-ico{width:24px;flex:0 0 auto;text-align:center;color:var(--accent);font-size:16px}
+.me-t{flex:1;min-width:0;font-weight:600}
+.me-v{
+  font-size:12.5px;color:var(--muted);font-weight:400;
+  max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.me-arrow{color:var(--muted);font-size:17px;flex:0 0 auto}
+.me-check{
+  width:18px;height:18px;border-radius:50%;flex:0 0 auto;
+  border:1.5px solid var(--muted);position:relative;
+}
+.me-check.on{border-color:var(--accent);background:var(--accent)}
+.me-check.on:after{
+  content:'';position:absolute;left:5px;top:2px;width:4px;height:8px;
+  border-right:2px solid #fff;border-bottom:2px solid #fff;
+  transform:rotate(45deg);
+}
+.me-foot{
+  text-align:center;font-size:11px;color:var(--muted);
+  padding:26px 20px 8px;
+}
+/* 首页无障碍开关条：未开启时才出现，开了由 JS 直接 hidden */
+.wallet-enable{
+  grid-column:1 / -1;width:100%;margin-top:8px;min-height:42px;
+  border:1px dashed var(--accent);border-radius:12px;
+  background:var(--accent-soft);color:var(--accent);
+  font-size:13px;font-weight:650;
+}
+.wallet-enable:active{opacity:.75}
+/* ── 首次启动隐私政策同意（商店审核硬要求） ── */
+.consent-gate{
+  position:fixed;inset:0;z-index:9000;display:flex;align-items:flex-end;justify-content:center;
+  background:rgba(11,18,32,.42);-webkit-backdrop-filter:blur(8px) saturate(140%);
+  backdrop-filter:blur(8px) saturate(140%);padding:0;
+  animation:fade-in var(--t-base) var(--ease);
+}
+.consent-gate.hidden{display:none}
+.consent-card{
+  width:min(600px,100%);max-height:88dvh;overflow:auto;background:var(--card);color:var(--text);
+  border-radius:28px 28px 0 0;padding:24px 22px calc(22px + env(safe-area-inset-bottom));
+  box-shadow:var(--elev-2);animation:sheet-up var(--t-base) var(--ease);
+}
+.consent-card h2{font-size:21px;font-weight:800;letter-spacing:-.3px;margin:0 0 10px}
+.consent-lead{font-size:14px;color:var(--muted);margin:0 0 16px;line-height:1.6}
+.consent-body{background:var(--fill-1);border-radius:var(--r-md);padding:14px 15px;margin-bottom:14px}
+.consent-body p{font-size:13px;line-height:1.72;margin:0 0 10px;color:var(--text)}
+.consent-body p:last-child{margin-bottom:0}
+.consent-body strong{font-weight:700}
+.consent-links{display:flex;gap:18px;margin:0 0 18px;font-size:13.5px}
+.consent-links a{color:var(--accent);text-decoration:none;font-weight:600}
+.consent-links a:active{opacity:.6}
+.consent-actions{display:flex;gap:12px}
+.consent-actions .btn{flex:1;min-height:48px;border-radius:var(--r-pill);font-size:15px;font-weight:650}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}

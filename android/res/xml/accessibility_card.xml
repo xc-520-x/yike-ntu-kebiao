@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  校园卡余额读取：只监听今日校园（com.wisedu.cpdaily），只在它的窗口里读无障碍文本。
+  不读输入框、不点击、不联网。余额数字直接写本机 SharedPreferences。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="300"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/card_service_desc"
+    android:packageNames="com.wisedu.cpdaily"
+    android:settingsActivity="cn.ntu.kebiao.MainActivity" />

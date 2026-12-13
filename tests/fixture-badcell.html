@@ -1,0 +1,15 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>坏格子课表</title>
+<style>td,th{border:1px solid #888;padding:3px;font:12px/1.4 sans-serif;vertical-align:top}</style></head>
+<body><h2>第 12 周</h2>
+<table>
+<tr><th>节次</th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th><th>星期六</th><th>星期日</th></tr>
+<tr><td>第1节</td>
+    <td rowspan="2"><div class="kbcontent">正常课程<br>张三<br>1-16周<br>教1-101</div></td>
+    <!-- 这三格有内容但格式怪异，应该被记为 unparsedCell 而不是静默丢掉 -->
+    <td rowspan="2"><span>&nbsp;</span><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="1" height="1"></td>
+    <td rowspan="2">节次</td>
+    <td rowspan="2"></td><td></td><td></td><td></td></tr>
+<tr><td>第2节</td><td></td><td></td><td></td><td></td></tr>
+</table>
+</body></html>

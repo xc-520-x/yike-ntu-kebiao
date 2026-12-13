@@ -1,0 +1,34 @@
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const code=readFileSync('android/assets/jw-observe.js','utf8');
+let requests=0,sendCount=0;
+const record={kcmc:'诗经',xm:'欧阳老师',cdmc:'南楼101',xqj:'2',jcs:'6-7',jcor:'2-7',jc:'2-7节',zcd:'1-16周'};
+class XHR{listeners=[];responseType='json';response={kbList:[{...record,kcmc:'XHR课'}]};addEventListener(type,fn){this.listeners.push(fn)}send(){sendCount++;this.listeners.forEach(fn=>fn.call(this))}getResponseHeader(){return 'application/json'}}
+const response=new Response(JSON.stringify({kbList:[record],xsxx:{XNM:'2026',XQM:'3',XM:'PRIVATE_NAME',XH:'PRIVATE_ACCOUNT'},cookie:'PRIVATE_COOKIE',password:'PRIVATE_PASSWORD'}),{headers:{'content-type':'application/json'}});
+const win={XMLHttpRequest:XHR,fetch:async()=>{requests++;return response}};win.window=win;
+vm.runInNewContext(code,win);const api=win.__KB_OBSERVER__;let passed=0;
+function check(n,fn){fn();passed++;console.log('PASS '+n)}
+check('安装不发网络请求',()=>assert.equal(requests,0));
+const wrapped=win.fetch,send=XHR.prototype.send;vm.runInNewContext(code,win);
+check('重复注入不重复包装',()=>{assert.equal(win.fetch,wrapped);assert.equal(XHR.prototype.send,send)});
+api.ingest({kbList:[record],xsxx:{XNM:'2026',XQM:'3',XM:'SECRET'}});
+check('NTU jcs优先jcor/jc',()=>{assert.equal(win.__KB_CAPTURE__[0].start,6);assert.equal(win.__KB_CAPTURE__[0].span,2)});
+check('NTU xm教师cdmc地点',()=>{assert.equal(win.__KB_CAPTURE__[0].teacher,'欧阳老师');assert.equal(win.__KB_CAPTURE__[0].room,'南楼101')});
+check('学年学期白名单',()=>assert.equal(api.meta.term,'2026-2027 学年 第 1 学期'));
+api.ingest([{zs:'1',rq:'2026-08-31/2026-09-06'}]);check('校历日期',()=>assert.equal(api.meta.termStart,'2026-08-31'));
+api.ingest(record);check('完全相同meeting去重',()=>assert.equal(win.__KB_CAPTURE__.length,1));
+for(const change of [{cdmc:'南楼102'},{xm:'另一教师'},{jcs:'6-8'},{zcd:'1-8周'},{xqj:'3'}])api.ingest({...record,...change});
+check('地点教师节长周次星期差异均保留',()=>assert.equal(win.__KB_CAPTURE__.length,6));
+for(const bad of [{kcmc:'成绩',cj:95},{...record,xqj:''},{...record,jcs:'',jcor:'',jc:''},{...record,zcd:''},{...record,zcd:'99周'}])api.ingest(bad);
+check('无时间证据与非法周次排除',()=>assert.equal(win.__KB_CAPTURE__.length,6));
+api.ingest({kcmc:'强智课',jsmc:'A201',jsxm:'王老师',xq:'3',sksj:'3-4',zc:'1-8周'});
+api.ingest({KCM:'金智课',JASMC:'B201',SKJS:'赵老师',XQ:'4',SKZC:'2-16双周',KSJC:'7',JSJC:'8'});
+check('强智与金智字段映射',()=>{assert.equal(win.__KB_CAPTURE__.length,8);assert.equal(win.__KB_CAPTURE__[7].span,2)});
+const got=await win.fetch('/fixture');await new Promise(r=>setTimeout(r,80));
+check('fetch返回原响应且只发原请求',()=>{assert.equal(got,response);assert.equal(requests,1)});
+check('监听clone不消费原body',()=>assert.equal(got.bodyUsed,false));
+const xhr=new XHR();xhr.send();check('XHR只转发原send一次',()=>{assert.equal(sendCount,1);assert(win.__KB_CAPTURE__.some(c=>c.name==='XHR课'))});
+check('缓存不含账户cookie密码',()=>assert(!/PRIVATE_|SECRET|password|cookie|\"XH\"/.test(JSON.stringify({cache:win.__KB_CAPTURE__,meta:api.meta}))));
+check('保留rawText和unknown',()=>assert(win.__KB_CAPTURE__.every(c=>typeof c.rawText==='string'&&Array.isArray(c.unknown))));
+console.log(`collector-observer: ${passed}/${passed} PASS requests=${requests} captured=${win.__KB_CAPTURE__.length}`);

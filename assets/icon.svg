@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#0B1420"/><stop offset="1" stop-color="#182B41"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8ECC9"/><stop offset="1" stop-color="#C7A65C"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256.0" cy="256.0" r="77.3" fill="#FFFFFF" fill-opacity="0.05"/>
+  <circle cx="256.0" cy="256.0" r="86.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.13" stroke-width="3.32"/>
+  <line x1="256.0" y1="138.4" x2="256.0" y2="108.1" stroke="#D9BE85" stroke-opacity="0.92" stroke-width="9.01" stroke-linecap="round"/>
+  <line x1="321.9" y1="141.9" x2="330.0" y2="127.9" stroke="#A98F5C" stroke-opacity="0.45" stroke-width="4.74" stroke-linecap="round"/>
+  <line x1="370.1" y1="190.1" x2="384.1" y2="182.0" stroke="#A98F5C" stroke-opacity="0.45" stroke-width="4.74" stroke-linecap="round"/>
+  <line x1="373.6" y1="256.0" x2="403.9" y2="256.0" stroke="#D9BE85" stroke-opacity="0.92" stroke-width="9.01" stroke-linecap="round"/>
+  <line x1="370.1" y1="321.9" x2="384.1" y2="330.0" stroke="#A98F5C" stroke-opacity="0.45" stroke-width="4.74" stroke-linecap="round"/>
+  <line x1="321.9" y1="370.1" x2="330.0" y2="384.1" stroke="#A98F5C" stroke-opacity="0.45" stroke-width="4.74" stroke-linecap="round"/>
+  <line x1="256.0" y1="373.6" x2="256.0" y2="403.9" stroke="#D9BE85" stroke-opacity="0.92" stroke-width="9.01" stroke-linecap="round"/>
+  <line x1="190.1" y1="370.1" x2="182.0" y2="384.1" stroke="#A98F5C" stroke-opacity="0.45" stroke-width="4.74" stroke-linecap="round"/>
+  <line x1="141.9" y1="321.9" x2="127.9" y2="330.0" stroke="#A98F5C" stroke-opacity="0.45" stroke-width="4.74" stroke-linecap="round"/>
+  <line x1="138.4" y1="256.0" x2="108.1" y2="256.0" stroke="#D9BE85" stroke-opacity="0.92" stroke-width="9.01" stroke-linecap="round"/>
+  <line x1="141.9" y1="190.1" x2="127.9" y2="182.0" stroke="#A98F5C" stroke-opacity="0.45" stroke-width="4.74" stroke-linecap="round"/>
+  <line x1="190.1" y1="141.9" x2="182.0" y2="127.9" stroke="#A98F5C" stroke-opacity="0.45" stroke-width="4.74" stroke-linecap="round"/>
+  <rect x="242.5" y="199.6" width="27.0" height="112.8" rx="13.5" fill="url(#gold)"/>
+  <rect x="199.6" y="242.5" width="112.8" height="27.0" rx="13.5" fill="url(#gold)"/>
+</svg>

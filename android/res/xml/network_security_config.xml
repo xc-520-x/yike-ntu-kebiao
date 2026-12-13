@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  只给一卡通门户放明文 HTTP（它只有 http），其余一律要求 TLS。
+  之前是 android:usesCleartextTraffic="true" 全局放开，等于任何域名都能走明文。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">ecard.ntu.edu.cn</domain>
+        <!-- 缴费平台与统一身份认证：页面里有 http:// 写法且各自会 301 到 https；
+             不放行就会 ERR_CLEARTEXT_NOT_PERMITTED。WebViewUrls 仍会把 http 改写成 https，
+             这里是兜底，不是主路。 -->
+        <domain includeSubdomains="true">pay.ntu.edu.cn</domain>
+        <domain includeSubdomains="true">authserver.ntu.edu.cn</domain>
+    </domain-config>
+</network-security-config>

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "sourcePackage": "com.qiekj.user",
+  "sourceVersion": "1.142.5",
+  "sourceVersionCode": 280,
+  "baseUrl": "https://userapi.qiekj.com/",
+  "channel": "android_app",
+  "version": "1.142.5",
+  "appSecret": "PUT_APP_SECRET_HERE",
+  "signature": {
+    "algorithm": "SHA-256",
+    "encoding": "UTF-8",
+    "hexCase": "lower",
+    "timestampUnit": "milliseconds",
+    "messageTemplate": "appSecret={appSecret}&channel=android_app&timestamp={timestamp}&token={token}&version={version}&{encodedPath}",
+    "includesQuery": false,
+    "includesForm": false
+  },
+  "headers": {
+    "authorizationPrefix": "",
+    "version": "Version",
+    "channel": "channel",
+    "phoneBrand": "phoneBrand",
+    "deviceId": "deviceId",
+    "timestamp": "timestamp",
+    "sign": "sign"
+  },
+  "formToken": {
+    "name": "token",
+    "appendWhenNonEmpty": true
+  },
+  "response": {
+    "successCode": 0,
+    "code": "code",
+    "message": "msg",
+    "data": "data",
+    "serverTime": "t"
+  },
+  "endpoints": {
+    "login": "user/reg",
+    "sendCode": "common/sms/sendCode",
+    "scan": "goods/scan/v2",
+    "goodsDetails": "goods/normal/details",
+    "skus": "goods/normal/skus",
+    "orderList": "order/list",
+    "orderDetails": "order/detail",
+    "orderCreate": "trade/create",
+    "preview": "trade/preview/v4",
+    "prePay": "pay/unify/prePay",
+    "walletPay": "pay/unify/pay",
+    "payStatus": "order/pay_status",
+    "orderSync": "order/sync",
+    "deviceStartStatus": "machine/device_is_start",
+    "balance": "user/balance"
+  },
+  "loginForm": {
+    "channel": "android_app",
+    "phone": "{phone}",
+    "verify": "{smsCode}"
+  },
+  "sendCodeForm": {
+    "phone": "{phone}",
+    "template": "reg"
+  },
+  "scanKeysPriority": [
+    "NQT",
+    "IMEI",
+    "SN"
+  ],
+  "limitations": [
+    "Static reconstruction only; no live service requests or SMS sent.",
+    "Production server may reject another client, require challenge, or change contract.",
+    "BLE command behavior intentionally excluded. Order-risk coordinates and device properties must be genuine user/device data."
+  ],
+  "orderRiskSecret": "PUT_APP_SECRET_HERE",
+  "orderRiskSignature": {
+    "algorithm": "SHA-256",
+    "encoding": "UTF-8",
+    "hexCase": "lower",
+    "timestamp": "same millisecond timestamp as ordinary sign",
+    "secretEncoding": "literal string, do not Base64-decode",
+    "messageTemplate": "appSecret={orderRiskSecret}&categoryCode={categoryCode}&channel=android_app&imei={imei}&lat={lat}&lng={lng}&timestamp={timestamp}&token={token}&version={version}&{encodedPath}",
+    "paths": [
+      "/goods/shower/unlock",
+      "/goods/water/unlock",
+      "/trade/create"
+    ],
+    "headers": [
+      "orderRiskSign",
+      "orderRiskTimestamp"
+    ]
+  },
+  "walletPayType": 2,
+  "goodsCategoryCodes": {
+    "wash": "00",
+    "dryer": "02"
+  },
+  "previewForm": {
+    "items": "{jsonArrayText}",
+    "promotions": "[]",
+    "isAutoSelectPromotion": "0"
+  },
+  "orderListForm": {
+    "page": "{page}",
+    "pageSize": "{pageSize}",
+    "displayTag": "{displayTag}",
+    "orderStatus": "include only when != \"0\""
+  },
+  "orderDetailsFormAlternatives": [
+    {
+      "orderId": "{orderId}"
+    },
+    {
+      "orderNo": "{orderNo}"
+    }
+  ],
+  "goodsDetailsForm": {
+    "goodsId": "{scanResult.id}"
+  },
+  "skusForm": {
+    "goodsId": "{scanResult.id}"
+  },
+  "walletPayForm": {
+    "orderNo": "{orderCreate.tradeNo}",
+    "payType": "2"
+  },
+  "payStatusForm": {
+    "orderNo": "{tradeNo}",
+    "payType": "2"
+  },
+  "deviceStartStatusForm": {
+    "orderNo": "{tradeNo}"
+  }
+}

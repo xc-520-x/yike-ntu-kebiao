@@ -1,0 +1,18 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+const PORT = 9222;
+const URL = 'http://127.0.0.1:8137/tests/fixture-zf.html?dbg=' + Date.now();
+const page = await (await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(URL)}`, { method: 'PUT' })).json();
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise(r => ws.onopen = r);
+let id = 0; const pending = new Map();
+ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+const send = (m, p = {}) => { const i = ++id; ws.send(JSON.stringify({ id: i, method: m, params: p })); return new Promise(r => pending.set(i, r)); };
+const ev = async (x) => { const r = await send('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true }); if (r.result?.exceptionDetails) return 'EXC ' + JSON.stringify(r.result.exceptionDetails).slice(0, 300); return r.result?.result?.value; };
+await send('Runtime.enable'); await send('Network.enable'); await send('Network.setCacheDisabled', { cacheDisabled: true });
+await send('Page.reload', { ignoreCache: true });
+await sleep(1500);
+const sel = `[...document.querySelectorAll('td')].find(t => t.innerText.includes('形势'))`;
+console.log('innerHTML:', await ev(`JSON.stringify(${sel}.innerHTML)`));
+console.log('innerText:', await ev(`JSON.stringify(${sel}.innerText)`));
+console.log('parseCell:', await ev(`JSON.stringify(window.__NTU_EXPORT__.parseCell(${sel}))`));
+ws.close();
