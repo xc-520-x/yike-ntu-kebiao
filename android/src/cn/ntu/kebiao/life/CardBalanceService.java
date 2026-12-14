@@ -31,6 +31,15 @@ import java.util.regex.Pattern;
  */
 public final class CardBalanceService extends AccessibilityService {
 
+    static CardBalanceService inst;
+    /** 一次性任务：1 = 抓 openid；抓到写进 KEY_OPENID */
+    public static final String KEY_OPENID_TASK = "openid_task";
+    public static final String KEY_OPENID = "openid_hit";
+    public static final String KEY_OPENID_AT = "openid_at";
+    public static final String KEY_OPENID_ERR = "openid_err";
+    /** 读到新余额时发的广播（App 内，只有主界面听） */
+    public static final String ACTION_CARD_READ = "cn.ntu.kebiao.CARD_READ";
+
     public static final String PREFS = "ecard_auto";
     public static final String KEY_VALUE = "value";
     public static final String KEY_AT = "at";
@@ -41,8 +50,34 @@ public final class CardBalanceService extends AccessibilityService {
     public static final String KEY_SCAN_TASK = "scan_task";
     /** 任务有效期（毫秒时间戳）：冷启动要等首页加载，给 25 秒窗口 */
     public static final String KEY_SCAN_DEADLINE = "scan_deadline";
+    /**
+     * 2.1.36：读余额也要一次性任务。
+     *
+     * <p>以前只要今日校园的窗口里出现「余额:￥x」，服务就记一条 —— 用户自己翻今日校园
+     * 也会被记，属于「为了读取而读取」。现在只有 App 明确发起（用户点了「校园卡余额」）
+     * 才允许读，读完立刻清掉，窗口过期也清掉。
+     */
+    public static final String KEY_READ_TASK = "read_task";
+    /** 读余额任务的有效期（毫秒时间戳），60 秒：点进校园卡页 + H5 渲染够用 */
+    public static final String KEY_READ_DEADLINE = "read_deadline";
     /** 这次读数来自哪个 App（label），首页卡片用它区分「今日校园读数」和别的来源 */
     public static final String KEY_SRC = "src";
+
+    /**
+     * 供别的通道（校园卡接口）写一条读数，字段与无障碍读到的那条完全一致，
+     * 首页卡片不用改就能显示，也不会被下一次无障碍读数覆盖成旧值。
+     */
+    public static void saveExternalValue(android.content.Context c, String value, String src) {
+        try {
+            SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            p.edit()
+                    .putString(KEY_VALUE, value)
+                    .putLong(KEY_AT, System.currentTimeMillis())
+                    .putLong(KEY_SEEN, System.currentTimeMillis())
+                    .putString(KEY_SRC, src)
+                    .apply();
+        } catch (Throwable ignored) { }
+    }
 
     /**
      * 读数的来源标签。只认今日校园（com.wisedu.cpdaily）—— 我们的服务只监听这一个包，
@@ -64,36 +99,240 @@ public final class CardBalanceService extends AccessibilityService {
     private static final Pattern BALANCE_YUAN = Pattern.compile(
         "余额\\s*[:：]?\\s*([0-9]+(?:\\.[0-9]{1,2})?)\\s*元");
 
+    /** 调试壳用：把这个服务的 getWindows() 借出去（同进程，不受跨 App 限制） */
+    public static java.util.List<android.view.accessibility.AccessibilityWindowInfo> windowsSnapshot() {
+        CardBalanceService s = inst;
+        return s == null ? null : s.getWindows();
+    }
+
+    /**
+     * 抓 openid：今日校园的校园卡是 WebView，节点文本里不一定带 URL，
+     * 所以主路是车轮战 —— 切到今日校园后依次滚动屏幕，让 WebView 把整页文本吐进无障碍树。
+     * 所有节点文本一律先过 openid 正则。
+     */
+    private static final int OPENID_RETRIES = 14;
+    private int openidLeft;
+
+    private final Runnable openidStep = new Runnable() {
+        @Override public void run() {
+            try {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_OPENID_TASK, 0).apply();
+                scanForOpenid();
+            } catch (Throwable ignored) { }
+        }
+    };
+
+    private void runOpenidTask() {
+        // 晚 3 秒再动：先让今日校园把页面画出来
+        ui().postDelayed(() -> {
+            try {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .putInt(KEY_OPENID_TASK, 0).apply();
+                openidLeft = OPENID_RETRIES;
+                tickOpenid();
+            } catch (Throwable ignored) { }
+        }, 3000);
+    }
+
+    private void tickOpenid() {
+        try {
+            String hit = scanForOpenid();
+            if (hit != null) {
+                onOpenidFound(hit);
+                return;
+            }
+            if (openidLeft-- <= 0) {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .putString(KEY_OPENID, "")
+                        .putString(KEY_OPENID_ERR, "没抓到，页面上没有 openid")
+                        .putLong(KEY_OPENID_AT, System.currentTimeMillis()).apply();
+                return;
+            }
+            // 滚动 + 轻微下滑：WebView 会把视口外的文本也送进无障碍树
+            android.accessibilityservice.GestureDescription.Builder b =
+                    new android.accessibilityservice.GestureDescription.Builder();
+            android.graphics.Path p = new android.graphics.Path();
+            int w = getResources().getDisplayMetrics().widthPixels;
+            int h = getResources().getDisplayMetrics().heightPixels;
+            p.moveTo(w / 2f, h * 0.62f);
+            p.lineTo(w / 2f, h * 0.40f);
+            b.addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 420));
+            dispatchGesture(b.build(), null, null);
+            ui().postDelayed(this::tickOpenid, 900);
+        } catch (Throwable ignored) { }
+    }
+
+    private android.os.Handler ui() {
+        return new android.os.Handler(getMainLooper());
+    }
+
+    /** 扫所有窗口节点文本找 openid；找到就返回 */
+    private String scanForOpenid() {
+        try {
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> wins = getWindows();
+            if (wins == null) return null;
+            for (android.view.accessibility.AccessibilityWindowInfo w : wins) {
+                android.view.accessibility.AccessibilityNodeInfo r = w.getRoot();
+                if (r == null) continue;
+                String hit = findOpenid(r);
+                if (hit != null) return hit;
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private static final java.util.regex.Pattern OPENID = java.util.regex.Pattern.compile(
+            "openid[=\":\\s\\\\]{0,4}([A-Za-z0-9]{16,64})");
+
+    private static String findOpenid(android.view.accessibility.AccessibilityNodeInfo n) {
+        if (n == null) return null;
+        try {
+            CharSequence t = n.getText();
+            if (t != null) {
+                java.util.regex.Matcher m = OPENID.matcher(t);
+                if (m.find()) return m.group(1);
+            }
+            CharSequence d = n.getContentDescription();
+            if (d != null) {
+                java.util.regex.Matcher m = OPENID.matcher(d);
+                if (m.find()) return m.group(1);
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                CharSequence ht = n.getHintText();
+                if (ht != null) {
+                    java.util.regex.Matcher m = OPENID.matcher(ht);
+                    if (m.find()) return m.group(1);
+                }
+            }
+            for (int i = 0; i < n.getChildCount(); i++) {
+                String hit = findOpenid(n.getChild(i));
+                if (hit != null) return hit;
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private void onOpenidFound(String id) {
+        try {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(KEY_OPENID, id)
+                    .putString(KEY_OPENID_ERR, "")
+                    .putLong(KEY_OPENID_AT, System.currentTimeMillis()).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /** 诊断：把「服务实际看到的文本」写盘，用来判断是节点没给 text 还是正则没中 */
+    private int evtCount;
+    private void dumpText(String tag, String text) {
+        try {
+            java.io.File dir = new java.io.File(getExternalFilesDir(null), "dbg");
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File f = new java.io.File(dir, "a11y.log");
+            java.io.FileWriter w = new java.io.FileWriter(f, true);
+            java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US);
+            w.write(df.format(new java.util.Date()) + " [" + tag + "] len=" + text.length() + "\n");
+            w.write(text.length() > 3000 ? text.substring(0, 3000) : text);
+            w.write("\n----\n");
+            w.close();
+            // 超过 400KB 就重开一个，别把手机存储塞满
+            if (f.length() > 400_000L) f.renameTo(new java.io.File(dir, "a11y.old.log"));
+        } catch (Throwable ignored) { }
+    }
+
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
       try {
         if (event == null) return;
+        // 2.1.34 诊断：无条件记账，后面任何 return 都不影响这里。
+        // 只要这里没日志，就说明服务压根没收到事件，问题在 accessibility_card.xml 的配置，不在取数逻辑。
+        evtCount++;
+        if (evtCount % 10 == 1) {
+            dumpText("evt#" + evtCount,
+                    "pkg=" + event.getPackageName()
+                  + " cls=" + event.getClassName()
+                  + " type=" + event.getEventType()
+                  + " root=" + (getRootInActiveWindow() != null)
+                  + " wins=" + (getWindows() == null ? -1 : getWindows().size()));
+        }
+      } catch (Throwable ignored) { }
+      try {
         CharSequence pkg = event.getPackageName();
         if (pkg == null || !"com.wisedu.cpdaily".equals(pkg.toString())) return;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return;
+        // 一次性任务：抓 openid
+        try {
+            if (getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_OPENID_TASK, 0) == 1) {
+                runOpenidTask();
+            }
+        } catch (Throwable ignored) { }
         // 一次性任务：老板从我们 App 点「校园卡付款」→ 替他一路点进扫一扫（冷启动要多走一步）
         attemptScanTask();
+        // 2.1.36：读余额也要有任务在手才读。没有任务就什么都不做 ——
+        // 用户自己翻今日校园时不再被记录，避免「为了读取而读取」。
+        SharedPreferences readPrefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (readPrefs.getInt(KEY_READ_TASK, 0) != 1) return;
+        if (System.currentTimeMillis() > readPrefs.getLong(KEY_READ_DEADLINE, 0L)) {
+            readPrefs.edit().putInt(KEY_READ_TASK, 0).apply();
+            return;
+        }
         StringBuilder sb = new StringBuilder(64);
-        collect(root, sb, 0);
+        // 2.1.28：今日校园是多层 H5 叠出来的，只扫 activeWindow 会漏掉被盖住的余额那一层，
+        // 改成把 getWindows() 每一层的根节点都扫一遍
+        collectAll(event, sb);
         String text = sb.toString();
         String value = find(text);
-        if (value == null) return;
+        // 诊断：没匹配上就把原文落盘（只记有内容的，减少噪声）
+        if (value == null) {
+            if (text.contains("余额") || text.contains("￥") || text.contains("¥")) dumpText("miss", text);
+            return;
+        }
+        dumpText("hit:" + value, text);
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         // 同一页面上反复读也一样要记一次「活着」，否则装完新版会以为服务没开
         prefs.edit().putLong(KEY_SEEN, System.currentTimeMillis()).apply();
-        if (value.equals(prefs.getString(KEY_VALUE, ""))) return;
+        // 2.1.34：值没变也要推进 at —— 它是「最后一次成功读到的时间」，
+        // 以前值相同就直接 return，导致首页永远显示 12-12 那次的时间，看着像坏了。
+        // 2.1.36：读到就清任务 + 把用户送回医刻，一次点击完成整个来回。
+        if (value.equals(prefs.getString(KEY_VALUE, ""))) {
+            prefs.edit().putLong(KEY_AT, System.currentTimeMillis())
+                    .putInt(KEY_READ_TASK, 0).apply();
+            finishReadTask();
+            return;
+        }
         prefs.edit()
             .putString(KEY_VALUE, value)
             .putLong(KEY_AT, System.currentTimeMillis())
             .putString(KEY_SRC, "今日校园")
             .putString(KEY_RAW, text.length() > 400 ? text.substring(0, 400) : text)
+            .putInt(KEY_READ_TASK, 0)
             .apply();
+        // 2.1.29：读到了就推回首页 —— 以前只写 prefs，首页要等重新进 App 才刷新，
+        // 用户看到的就是「去看了校园卡，余额还是旧的」。
+        // 走一条广播，MainActivity 收到就 postJs 刷新资产卡，WebView 没在前台时什么都不做。
+        try {
+            sendBroadcast(new android.content.Intent(ACTION_CARD_READ)
+                    .setPackage(getPackageName())
+                    .putExtra("value", value));
+        } catch (Throwable ignored) { }
+        finishReadTask();
       } catch (Throwable ignored) { }
+    }
+
+    /** 读到余额后把医刻拉回前台（只在我们自己发起的读任务里调，不会劫持用户正常用今日校园） */
+    private void finishReadTask() {
+        try {
+            android.content.Intent i = new android.content.Intent(this, cn.ntu.kebiao.MainActivity.class);
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                    | android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                    | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+        } catch (Throwable ignored) { }
     }
 
     /** 服务连上时记一笔：覆盖安装后系统会把它关掉，这个时间戳能证明「现在真的开着」 */
     @Override public void onServiceConnected() {
         super.onServiceConnected();
+        inst = this;
         try {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_SEEN, System.currentTimeMillis())
@@ -169,7 +408,43 @@ public final class CardBalanceService extends AccessibilityService {
         }
     }
 
-    private static void collect(AccessibilityNodeInfo node, StringBuilder out, int depth) {        if (node == null || depth > 40 || out.length() > 4000) return;
+    /**
+     * 遍历控件树收文本。
+     *
+     * <p>2.1.28 修：今日校园是好几层 H5 页面叠出来的，余额那行常常在被盖住的那一层里，
+     * 只读 getRootInActiveWindow() 会因为顶层被别的层（弹层、公告条）占住而永远读不到。
+     * 这里把 getWindows() 每一层的根节点都扫一遍，再从事件 source 补扫一次。
+     */
+    private void collectAll(AccessibilityEvent event, StringBuilder out) {
+        java.util.List<android.view.accessibility.AccessibilityNodeInfo> roots =
+                new java.util.ArrayList<>();
+        try {
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> wins = getWindows();
+            if (wins != null) {
+                for (android.view.accessibility.AccessibilityWindowInfo w : wins) {
+                    android.view.accessibility.AccessibilityNodeInfo r = w.getRoot();
+                    // 2.1.34：只收今日校园自己的窗口。开了 flagRetrieveInteractiveWindows 之后
+                    // 状态栏/通知栏也会进 getWindows()，之前把微信通知原文也抓进去了。
+                    if (r == null || !"com.wisedu.cpdaily".contentEquals(r.getPackageName())) continue;
+                    if (!roots.contains(r)) roots.add(r);
+                }
+            }
+        } catch (Throwable ignored) { }
+        try {
+            android.view.accessibility.AccessibilityNodeInfo a = getRootInActiveWindow();
+            if (a != null && !roots.contains(a)) roots.add(a);
+        } catch (Throwable ignored) { }
+        try {
+            if (event != null && event.getSource() != null
+                    && !roots.contains(event.getSource())) roots.add(event.getSource());
+        } catch (Throwable ignored) { }
+        for (android.view.accessibility.AccessibilityNodeInfo r : roots) {
+            collect(r, out, 0);
+            if (out.length() > 4000) break;
+        }
+    }
+
+    private static void collect(AccessibilityNodeInfo node, StringBuilder out, int depth) {        if (node == null || depth > 40 || out.length() > 6000) return;
         CharSequence t = node.getText();
         if (!TextUtils.isEmpty(t)) out.append(t).append('\n');
         CharSequence d = node.getContentDescription();

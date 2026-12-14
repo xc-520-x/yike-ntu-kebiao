@@ -28,11 +28,11 @@
 下载 Release 里的 `YiKe-<版本>.apk`，允许「安装未知来源应用」后安装。最新版直链：
 
 ```
-https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.0.76.apk
+https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.1.41.apk
 ```
 
 ```powershell
-adb install -r YiKe-2.0.76.apk
+adb install -r YiKe-2.1.41.apk
 ```
 
 ## 3. 自己构建

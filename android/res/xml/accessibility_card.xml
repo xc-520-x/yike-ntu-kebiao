@@ -2,11 +2,17 @@
 <!--
   校园卡余额读取：只监听今日校园（com.wisedu.cpdaily），只在它的窗口里读无障碍文本。
   不读输入框、不点击、不联网。余额数字直接写本机 SharedPreferences。
+
+  2.1.34：补两个 flag —— 之前只有 canRetrieveWindowContent，dumpsys 里 capabilities=1，
+  getWindows() 拿不到被覆盖的窗口层；WebView 的虚拟节点又常被标成 not-important，
+  getText() 返回空。加 flagRetrieveInteractiveWindows 才能扫全部窗口，
+  加 flagIncludeNotImportantViews 才能读到 WebView 里的文字节点。
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewTextChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:notificationTimeout="300"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+    android:notificationTimeout="200"
     android:canRetrieveWindowContent="true"
     android:description="@string/card_service_desc"
     android:packageNames="com.wisedu.cpdaily"

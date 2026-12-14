@@ -95,3 +95,18 @@ details p{margin:10px 0 0;font-size:13.5px;color:var(--muted)}
   .dl-head{flex-direction:column;align-items:flex-start}
   .dl-head .btn{width:100%}
 }
+
+/* 2.1.41：兼容性与运行要求 */
+.compat-sec{padding:8px 0 4px}
+.compat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}
+.compat-item{background:#fff;border:1px solid rgba(20,40,80,.08);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.compat-item b{font-size:13px;color:#5b6472;font-weight:600}
+.compat-item span{font-size:15px;color:#1b2430;line-height:1.5}
+.compat-note{margin-top:14px;font-size:13px;line-height:1.7;color:#8b93a1}
+ul.compat{margin:10px 0 0;padding-left:20px}
+ul.compat li{margin:6px 0;line-height:1.6}
+@media (prefers-color-scheme: dark){
+  .compat-item{background:#161b22;border-color:rgba(255,255,255,.08)}
+  .compat-item span{color:#e6edf3}
+  .compat-note{color:#8b949e}
+}

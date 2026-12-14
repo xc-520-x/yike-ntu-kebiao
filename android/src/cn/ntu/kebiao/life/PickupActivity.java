@@ -57,8 +57,6 @@ public final class PickupActivity extends Activity {
     private Button browserBtn;
     /** 「换号登录（在淘宝网页里输手机号）」按钮 */
     private Button webLoginBtn;
-    /** 「查看待取件」：和身份码卡同一条流，登录后才出现 */
-    private Button parcelBtn;
     private android.app.Dialog enlargedDialog;
     private String lastCode = "";
     private String lastRet = "";
@@ -154,7 +152,7 @@ public final class PickupActivity extends Activity {
 
         // 刷新常驻顶栏：未登录 / 请求失败时也要能重试，否则页面卡死在提示上
         Button refreshTop = ghost("刷新");
-        refreshTop.setOnClickListener(v -> { if (parcelMode) fetchPackages(); else fetchIdentity(); });
+        refreshTop.setOnClickListener(v -> fetchIdentity());
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-2, dp(32));
         rlp.leftMargin = dp(8);
         bar.addView(refreshTop, rlp);
@@ -253,17 +251,7 @@ public final class PickupActivity extends Activity {
         actions.addView(enlarge, new LinearLayout.LayoutParams(0, dp(40), 1));
         identitySection.addView(actions, new LinearLayout.LayoutParams(-1, -2));
 
-        // 待取件入口：已登录后才有意义，未登录时不占位置
-        parcelBtn = new Button(this);
-        parcelBtn.setText("查看待取件");
-        parcelBtn.setAllCaps(false);
-        skin(parcelBtn, false);
-        parcelBtn.setOnClickListener(v -> fetchPackages());
-        parcelBtn.setVisibility(View.GONE);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(44));
-        plp.topMargin = dp(12);
-        resultBox.addView(parcelBtn, plp);
-
+        // 待取件列表：跟着身份码一起自动取，不再需要点按钮
         packageBox = new LinearLayout(this);
         packageBox.setOrientation(LinearLayout.VERTICAL);
         packageBox.setPadding(0, dp(14), 0, 0);
@@ -382,7 +370,6 @@ public final class PickupActivity extends Activity {
         restoreCredential();
         if (cred != null && cred.authenticated()) {
             loginPanel.setVisibility(View.GONE);
-            parcelBtn.setVisibility(View.VISIBLE);
             // 先秒显本机缓存的身份码（170 秒内就是当前生效的码），再决定要不要走网络
             boolean cachedShown = showCachedIdentity();
             status.setText(cachedShown
@@ -516,7 +503,7 @@ public final class PickupActivity extends Activity {
         if (parsed) uiIfCurrent(epoch, () -> {
             renderPackages(rows);
             if (packagesOnly || identityOk)
-                status.setText(rows.length() == 0 ? "当前没有可确认的待取件。" : "待取件已刷新（" + timeLabel() + "）。");
+                status.setText("身份码已刷新（" + timeLabel() + "）。");
         });
     }
 
@@ -607,10 +594,8 @@ public final class PickupActivity extends Activity {
     }
 
     private void showLoginPanel() {
-        // 登录卡和身份码卡同一条流，登录时要把身份码卡和「查看待取件」一起藏掉，
         // 否则未登录状态下屏幕下半截还是空的（旧实现两条平行分支，见 buildBody 注释）
         if (identitySection != null) identitySection.setVisibility(View.GONE);
-        if (parcelBtn != null) parcelBtn.setVisibility(View.GONE);
         if (loginPanel != null) loginPanel.setVisibility(View.VISIBLE);
         if (resultScroll != null) resultScroll.setVisibility(View.VISIBLE);
         if (web != null) web.setVisibility(View.GONE);
@@ -619,7 +604,7 @@ public final class PickupActivity extends Activity {
 
     private void restoreCredential() {
         try {
-            String raw = new SessionStore(this).token();
+            String raw = new SessionStore(this, SessionStore.SLOT_TAOBAO).token();
             if (raw == null || raw.isEmpty()) return;
             TaobaoCookie c = TaobaoCookie.parse(raw);
             if (c.authenticated()) cred = c;
@@ -628,14 +613,14 @@ public final class PickupActivity extends Activity {
 
     private void saveCredential(TaobaoCookie c) {
         try {
-            new SessionStore(this).save(c.header());
+            new SessionStore(this, SessionStore.SLOT_TAOBAO).save(c.header());
             getSharedPreferences("taobao", MODE_PRIVATE).edit()
                 .putString("label", c.label()).putString("fp", c.fingerprint()).apply();
         } catch (Exception ignored) { /* 存不下不影响本次使用 */ }
     }
 
     private void clearCredential() {
-        try { new SessionStore(this).clear(); } catch (Exception ignored) { }
+        try { new SessionStore(this, SessionStore.SLOT_TAOBAO).clear(); } catch (Exception ignored) { }
         cred = null;
     }
 
@@ -647,7 +632,6 @@ public final class PickupActivity extends Activity {
         if (identityFresh) {
             // 缓存还新鲜（<170s）：不探活、不重取身份码，只补待取件 → 省掉 2–3 个往返
             loginPanel.setVisibility(View.GONE);
-            parcelBtn.setVisibility(View.VISIBLE);
             scheduleAutoRefresh();
             startRequest(true);
             return;
@@ -658,7 +642,6 @@ public final class PickupActivity extends Activity {
                 if (cred != c) return;           // 期间换号/登出，旧结果丢弃
                 if (alive) {
                     loginPanel.setVisibility(View.GONE);
-                    parcelBtn.setVisibility(View.VISIBLE);
                     fetchIdentity();
                 } else {
                     clearCredential();
@@ -710,7 +693,6 @@ public final class PickupActivity extends Activity {
                     codeInput.setText("");
                     phoneInput.setText("");
                     loginPanel.setVisibility(View.GONE);
-                    parcelBtn.setVisibility(View.VISIBLE);
                     status.setText("已登录（" + cred.label() + "），正在读取身份码…");
                     fetchIdentity();
                     return;
@@ -793,7 +775,6 @@ public final class PickupActivity extends Activity {
                     if (webHolder != null) webHolder.setVisibility(View.GONE);
                     if (browserBtn != null) browserBtn.setVisibility(View.GONE);
                     loginPanel.setVisibility(View.GONE);
-                    parcelBtn.setVisibility(View.VISIBLE);
                     status.setText("已登录（" + c.label() + "），正在读取身份码…");
                     fetchIdentity();
                 } else {
@@ -830,7 +811,6 @@ public final class PickupActivity extends Activity {
                     if (webHolder != null) webHolder.setVisibility(View.GONE);
                     if (browserBtn != null) browserBtn.setVisibility(View.GONE);
                     loginPanel.setVisibility(View.GONE);
-                    parcelBtn.setVisibility(View.VISIBLE);
                     status.setText("验证通过（" + c.label() + "），正在读取身份码…");
                     fetchIdentity();
                 } else {
@@ -982,16 +962,35 @@ public final class PickupActivity extends Activity {
     private void renderPackages(JSONArray rows) {
         if (packageBox == null) return;
         packageBox.removeAllViews();
-        if (rows == null || rows.length() == 0) return;
         resultScroll.setVisibility(View.VISIBLE);
 
         TextView head = new TextView(this);
-        head.setText("待取件 · " + rows.length() + " 件");
+        head.setText(rows == null || rows.length() == 0 ? "待取件" : ("待取件 · " + rows.length() + " 件"));
         head.setTextSize(16);
         head.setTypeface(null, android.graphics.Typeface.BOLD);
         head.setTextColor(Color.rgb(26, 37, 53));
-        head.setPadding(0, 0, 0, dp(10));
+        head.setPadding(0, dp(6), 0, dp(10));
         packageBox.addView(head);
+
+        if (rows == null || rows.length() == 0) {
+            // 空态也要占一张卡：不然页面下半截全白，看着像没加载出来。
+            LinearLayout empty = new LinearLayout(this);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            android.graphics.drawable.GradientDrawable ebg = new android.graphics.drawable.GradientDrawable();
+            ebg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            ebg.setCornerRadius(dp(16));
+            ebg.setColor(Color.WHITE);
+            empty.setBackground(ebg);
+            empty.setPadding(dp(16), dp(16), dp(16), dp(16));
+            empty.setElevation(dp(1));
+            TextView et = new TextView(this);
+            et.setText("当前没有待取包裹。");
+            et.setTextSize(13);
+            et.setTextColor(Color.rgb(140, 148, 162));
+            empty.addView(et);
+            packageBox.addView(empty);
+            return;
+        }
 
         for (int i = 0; i < rows.length(); i++) {
             JSONObject o = rows.optJSONObject(i);
@@ -1123,7 +1122,6 @@ public final class PickupActivity extends Activity {
         if (phoneView != null) phoneView.setText("");
         if (enlargedDialog != null && enlargedDialog.isShowing()) enlargedDialog.dismiss();
         // 不再把整条滚动区藏起来：登录卡就在里面，藏了屏幕下半截全空
-        if (parcelBtn != null) parcelBtn.setVisibility(View.GONE);
         if (browserBtn != null) browserBtn.setVisibility(View.GONE);
         showLoginPanel();
         if (codeInput != null) codeInput.setText("");
@@ -1243,7 +1241,7 @@ public final class PickupActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         // 回到前台立即请求真实数据；首次启动的查询由 onCreate 发起。
-        if (parcelMode && resultScroll != null) fetchPackages();
+        if (resultScroll != null) fetchIdentity();
         else if (identityFresh) { if (!requesting) startRequest(true); }   // 码还新鲜：回前台只刷待取件
         else if (codeView != null && codeView.getText().length() > 0) fetchIdentity();
     }

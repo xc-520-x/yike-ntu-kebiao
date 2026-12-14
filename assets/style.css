@@ -17,6 +17,11 @@
 .dhead{text-align:center;min-width:0;font-size:11px;color:var(--muted)}.dhead b{display:block;font-size:13px;color:var(--text);font-weight:700}.dhead.today b{color:#d9534f}.dhead .dot{display:block;width:4px;height:4px;border-radius:50%;background:transparent;margin:3px auto 0}.dhead.today .dot{background:#d9534f}.dhead.is-holiday b{color:var(--danger)}.dhead.is-makeup b{color:#d97706}
 .timetable{margin:0 10px;background:var(--card);border-radius:0 0 16px 16px;overflow:hidden;box-shadow:var(--shadow)}.grid-body{position:relative;display:grid;grid-template-columns:var(--time-w) minmax(0,1fr)}.time-col{border-right:1px solid var(--line)}
 .tcell{height:var(--row-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.tcell b{font-size:19px;font-weight:800;color:var(--text);line-height:1}.tcell span{font-size:9px;color:var(--muted);line-height:1.25}
+/* 节次分组（上午/中午/晚上）：组首格标组名 + 上边分隔线 */
+.tcell{position:relative}
+.tcell .tg{position:absolute;top:2px;left:0;right:0;text-align:center;font-style:normal;font-size:9px;font-weight:700;color:var(--accent);letter-spacing:.5px;line-height:1}
+.tcell.gstart{border-top:1px solid var(--line)}
+.tcell.gstart b{margin-top:6px}
 .lanes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-width:0}.lane{border-right:1px solid var(--line)}.lane:last-child{border-right:0}.slot{height:var(--row-h);border-bottom:1px solid var(--line)}.lane.is-today{background:#fff8f7}.blocks{position:absolute;top:0;right:0;bottom:0;left:var(--time-w);pointer-events:none}
 .blk{position:absolute;z-index:2;pointer-events:auto;overflow:hidden;border-radius:12px;padding:7px 3px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;overflow-wrap:anywhere;box-shadow:none;border:0}
 .blk .nm{font-size:11.5px;font-weight:800;line-height:1.18;color:inherit;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:100%}

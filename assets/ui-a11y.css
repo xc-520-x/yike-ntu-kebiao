@@ -1,0 +1,56 @@
+/* ── 无障碍授权丢失时的醒目提示条（2.1.28） ────────────────────────
+   场景：覆盖安装后 Android 13+ 会清掉侧载应用的无障碍授权，
+   以前只是「读数不更新」，用户看不出原因。这条蓝色提示直接说清楚，
+   点一下就是「一键重开」，再点一次进无障碍设置手动确认。
+
+   用蓝色而不是红色：这是「需要操作」，不是「出错」。
+   深浅两套主题都给了对照色，避免深色模式下刺眼。 */
+
+.wallet-enable{
+  grid-column:1 / -1;
+  width:100%;
+  margin-top:8px;
+  min-height:44px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  border:1px solid #2f6fd0;
+  border-radius:12px;
+  background:linear-gradient(180deg,#3f81e4,#2f6fd0);
+  color:#fff;
+  font-size:13.5px;
+  font-weight:650;
+  letter-spacing:.2px;
+  box-shadow:0 6px 18px -8px rgba(47,111,208,.55);
+  transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);
+}
+.wallet-enable:active{
+  transform:scale(.985);
+  box-shadow:0 3px 10px -6px rgba(47,111,208,.55);
+}
+.wallet-enable.warn{
+  background:linear-gradient(180deg,#4a8ae8,#2f6fd0);
+  animation:a11y-pulse 2.4s ease-in-out infinite;
+}
+@keyframes a11y-pulse{
+  0%,100%{box-shadow:0 6px 18px -8px rgba(47,111,208,.55)}
+  50%{box-shadow:0 6px 22px -6px rgba(47,111,208,.85)}
+}
+[data-theme=dark] .wallet-enable{
+  border-color:#4a8ae8;
+  background:linear-gradient(180deg,#2b5fa8,#1f4b8a);
+  color:#eaf2ff;
+  box-shadow:0 6px 18px -8px rgba(0,0,0,.6);
+}
+
+/* 余额数字旁边的小状态点：蓝=在读数，灰=授权丢了 */
+.wallet-dot{
+  display:inline-block;
+  width:7px;height:7px;border-radius:50%;
+  margin-left:6px;
+  vertical-align:middle;
+  background:#2f6fd0;
+  box-shadow:0 0 0 3px rgba(47,111,208,.18);
+}
+.wallet-dot.off{background:#b6bcc8;box-shadow:0 0 0 3px rgba(182,188,200,.18)}

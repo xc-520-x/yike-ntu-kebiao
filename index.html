@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/ui.css">
+  <link rel="stylesheet" href="assets/ui-a11y.css">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -28,11 +29,18 @@
       <button class="life-card asset-card" id="cardWalletAuto"><span class="life-name">校园卡余额</span><span class="asset-num" id="walletAutoNum">——</span><span class="life-sub" id="walletAutoSub">点开开启无障碍读取</span></button>
 <button class="life-card asset-card" id="cardPower"><span class="life-name">宿舍电量</span><span class="asset-num" id="powerNum">——</span><span class="life-sub" id="powerSub">点开选择房间</span><span class="life-swap" id="powerSwap">更换</span></button>
     </div>
-    <button class="wallet-enable hidden" id="btnEnableA11y" type="button">一键开启无障碍 · 自动读校园卡余额</button>
+    <button class="wallet-enable hidden" id="btnEnableA11y" type="button">无障碍被系统关掉了 · 点这里重开</button>
     <h3 class="home-sec">校园生活</h3>
     <div class="life-grid">
       
       <button class="life-card life-row" id="cardLaundry"><span class="life-ico">◉</span><span class="life-text"><span class="life-name">校园生活</span><span class="life-sub" id="laundrySub">点击进入 · 洗衣 洗澡 饮水</span></span></button>
+    </div>
+    <h3 class="home-sec">教务与服务</h3>
+    <div class="jw-grid" id="jwGrid">
+      <button class="jw-grid-btn" data-jw="grades"><span class="jw-grid-ico g1">◇</span><span class="jw-grid-t">成绩绩点</span><span class="jw-grid-badge" id="jwGridGrades"></span></button>
+      <button class="jw-grid-btn" data-jw="exams"><span class="jw-grid-ico g2">◈</span><span class="jw-grid-t">考试安排</span><span class="jw-grid-badge" id="jwGridExams"></span></button>
+      <button class="jw-grid-btn" data-jw="rooms"><span class="jw-grid-ico g3">▢</span><span class="jw-grid-t">空教室</span><span class="jw-grid-badge" id="jwGridRooms"></span></button>
+      <button class="jw-grid-btn" id="jwGridRefresh"><span class="jw-grid-ico g6">↻</span><span class="jw-grid-t">全部刷新</span><span class="jw-grid-badge"></span></button>
     </div>
     <div class="home-blank" aria-hidden="true"></div>
   </div>
@@ -50,6 +58,36 @@
 </section>
 
 <section id="coursesView" class="view hidden"><div class="page-heading"><div><p class="eyebrow">本学期</p><h2>全部课程 <span id="courseCount"></span></h2></div></div><label class="search-box"><span>⌕</span><input id="courseSearch" type="search" placeholder="搜索课程、教室或教师" autocomplete="off"></label><div id="allCourses" class="course-list"></div></section>
+
+<!-- 教务：成绩 -->
+<section id="gradesView" class="view hidden">
+  <div class="jw-head"><button class="jw-back" data-jw-back type="button">‹</button><div style="flex:1"><p class="eyebrow">教务系统 · 本学期</p><h2>成绩 <span id="gradesCount"></span></h2></div><button class="btn ghost" id="jwGradesRefresh" type="button">刷新</button></div>
+  <div id="gradesBody"></div>
+</section>
+
+<!-- 教务：考试 -->
+<section id="examsView" class="view hidden">
+  <div class="jw-head"><button class="jw-back" data-jw-back type="button">‹</button><div style="flex:1"><p class="eyebrow">教务系统 · 本学期</p><h2>考试安排 <span id="examsCount"></span></h2></div><button class="btn ghost" id="jwExamsRefresh" type="button">刷新</button></div>
+  <div id="examsBody"></div>
+</section>
+
+<!-- 教务：空教室 -->
+<section id="roomsView" class="view hidden">
+  <div class="jw-head"><button class="jw-back" data-jw-back type="button">‹</button><div style="flex:1"><p class="eyebrow">教务系统 · 实时</p><h2>空教室 <span id="roomsCount"></span></h2></div></div>
+  <div class="jw-ctrl">
+    <div class="jw-ctrl-row">
+      <label>校区<select id="roomCampus">
+        <option value="2">启秀</option><option value="1">啬园</option><option value="5">启东</option>
+      </select></label>
+      <label>周次<input id="roomWeek" type="number" min="1" max="30" inputmode="numeric" value="1"></label>
+    </div>
+    <div class="jw-ctrl-row"><span class="jw-ctrl-label">星期</span><div class="chips" id="roomDays"></div></div>
+    <div class="jw-ctrl-row"><span class="jw-ctrl-label">节次</span><div class="pgroup-wrap" id="roomPeriods"></div></div>
+    <button class="btn primary" id="roomGo">查询空教室</button>
+  </div>
+  <div id="roomsBody"></div>
+</section>
+
 <section id="importView" class="view hidden"><div class="page-heading"><div><p class="eyebrow">课程同步</p><h2>导入课表</h2></div></div><div class="import-intro"><span class="feature-icon">⇩</span><h3>把这学期的课带进来</h3><p>登录南通大学统一身份认证（authserver）读取课表，先预览完整课程，再确认覆盖。密码只在这台手机的系统浏览器会话里用一次，不写入课表、不落盘。</p><button id="btnImport" class="btn primary">登录教务自动导入</button></div><div class="info-note">导入后可在「全部课程」核对课程名称、地点、教师和周次。</div></section>
 <section id="lifeView" class="view hidden"><div class="page-heading"><div><p class="eyebrow">校园生活</p><h2>洗衣 · 洗澡 · 饮水</h2></div></div><div class="import-intro"><span class="feature-icon">✦</span><h3>扫码启动校园设备</h3><p>洗澡、饮水、洗衣烘干的扫码与订单在独立原生页面里。</p><button id="btnLifeOpen" class="btn primary">打开校园生活</button></div><div class="import-intro"><span class="feature-icon">▦</span><h3>校园卡</h3><p>余额由今日校园签发，付款走它的扫一扫。充值在缴费平台里完成。</p><button id="btnCardPay" class="btn primary">校园卡付款 · 扫一扫</button><button id="btnCardRecharge" class="btn">校园卡充值</button></div></section>
 <section id="moreView" class="view hidden">
@@ -72,6 +110,14 @@
     <button class="me-row" id="meRowAll"><span class="me-ico">▤</span><span class="me-t">全部课程</span><span class="me-v" id="meAllV"></span><span class="me-arrow">›</span></button>
   </div>
 
+  <div class="me-sec">教务</div>
+  <div class="me-list">
+    <button class="me-row" id="meRowGrades"><span class="me-ico">◇</span><span class="me-t">成绩绩点</span><span class="me-v" id="meGradesV"></span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowExams"><span class="me-ico">◈</span><span class="me-t">考试安排</span><span class="me-v" id="meExamsV"></span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowRooms"><span class="me-ico">▢</span><span class="me-t">空教室</span><span class="me-v" id="meRoomsV"></span><span class="me-arrow">›</span></button>
+    <button class="me-row" id="meRowJwReset"><span class="me-ico">↻</span><span class="me-t">重新登录教务</span><span class="me-arrow">›</span></button>
+  </div>
+
   <div class="me-sec">外观</div>
   <div class="me-list">
     <button class="me-row" id="meRowLight"><span class="me-ico">☀</span><span class="me-t">浅色模式</span><span class="me-check" data-theme-mark="light"></span></button>
@@ -87,21 +133,54 @@
     <button class="me-row" id="meRowDiag"><span class="me-ico">⌁</span><span class="me-t">导出诊断报告</span><span class="me-v" id="meVerV"></span><span class="me-arrow">›</span></button>
   </div>
 
+  <div class="me-sec">开发者</div>
+  <div class="me-list">
+    <button class="me-row" id="meRowQQ"><span class="me-ico">✆</span><span class="me-t">联系开发者</span><span class="me-v">QQ 2277365972</span><span class="me-arrow">›</span></button>
+  </div>
+  <p class="me-foot">医刻 · 南通大学课表助手 · 遇到问题直接加 QQ</p>
+
 </section>
 
 <section id="expressView" class="view hidden">
-  <div class="page-heading"><div><p class="eyebrow">校园快递</p><h2>取件</h2></div></div>
-  <div class="import-intro">
-    <span class="feature-icon">▤</span>
-    <h3>身份码 · 待取件 · 代取</h3>
-    <p id="expressNote">身份码和包裹列表由菜鸟驿站签发，需要你的淘宝登录态。浏览器里没有这个登录态，所以这里只作说明；手机上打开本应用才能取码。</p>
-    <button id="btnExpressOpen" class="btn primary">在 App 内打开</button>
+  <div class="page-heading">
+    <div><p class="eyebrow">校园快递</p><h2>取件</h2></div>
+    <div class="express-head-actions">
+      <button id="btnExpressSwitch" class="btn ghost express-refresh" type="button">换号</button>
+      <button id="btnExpressRefresh" class="btn ghost express-refresh" type="button">刷新</button>
+    </div>
   </div>
-  <section class="hero">
-    <div class="card"><h2>身份码</h2><div class="hint" id="expressIdHint">在 App 内登录淘宝后，这里会显示一屏条形码。</div></div>
-    <div class="card"><h2>待取件</h2><div class="hint" id="expressPkgHint">只显示还在驿站的包裹；已取件会筛掉。</div></div>
-  </section>
+  <p class="express-status" id="expressStatus">正在读取身份码…</p>
+
+  <div id="expressLogin" class="import-intro hidden">
+    <span class="feature-icon">▤</span>
+    <h3>登录一次，以后直接取码</h3>
+    <p>身份码和包裹列表由菜鸟驿站签发，需要你的淘宝登录态。登录一次就存在手机本地，之后打开这一页直接出码，不用再登。</p>
+    <button id="btnExpressOpen" class="btn primary" type="button">登录淘宝并取码</button>
+  </div>
+
+  <div id="expressIdCard" class="express-code-card hidden">
+    <div class="express-code-top">
+      <span class="express-code-phone" id="expressPhone">------</span>
+      <span class="express-verified" id="expressVerified">已认证</span>
+    </div>
+    <div class="express-code-bar"><img id="expressBar" alt="身份码条形码"></div>
+    <div class="express-code" id="expressCode">------</div>
+    <div class="express-actions">
+      <button id="btnExpressRefresh2" class="express-act" type="button">刷新</button>
+      <button id="btnExpressEnlarge" class="express-act" type="button">放大</button>
+    </div>
+  </div>
+
+  <h2 class="express-sec">待取件 <span class="express-count" id="expressCount"></span></h2>
+  <div id="expressPkgs" class="express-list"></div>
+  <div class="hint" id="expressPkgHint">只显示还在驿站的包裹；已取件会筛掉。</div>
 </section>
+
+<div id="expressZoom" class="express-zoom hidden" role="dialog" aria-modal="true" aria-label="身份码放大">
+  <img id="expressZoomImg" alt="身份码条形码放大">
+  <div class="express-zoom-code" id="expressZoomCode"></div>
+  <button id="btnExpressZoomClose" class="btn primary" type="button">关闭</button>
+</div>
 
 <!-- 首次启动隐私政策同意（应用商店硬要求：同意前不得联网取数） -->
 <div id="consentGate" class="consent-gate hidden" role="dialog" aria-modal="true" aria-labelledby="consentTitle">

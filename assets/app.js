@@ -127,9 +127,16 @@
   function renderTimeCol() {
     const col = $('#timeCol');
     col.innerHTML = '';
+    let prevGroup = '';
     state.data.periods.forEach((p, i) => {
       // 对照原包节次栏：节次号 + 开始 + 结束三行（res/89p.xml 节次栏 32dp 的排布）
-      col.appendChild(el('div', 'tcell', '<b>' + (i + 1) + '</b><span>' + p.start + '</span><span>' + p.end + '</span>'));
+      // 上午 / 中午 / 晚上：组首那一格多一行组名，并加一条分隔线
+      const g = jwGroupOf(i + 1);
+      const gLabel = g !== prevGroup ? jwGroupLabel(g) : '';
+      prevGroup = g;
+      col.appendChild(el('div', 'tcell' + (gLabel ? ' gstart' : ''),
+        (gLabel ? '<em class="tg">' + gLabel + '</em>' : '')
+        + '<b>' + (i + 1) + '</b><span>' + p.start + '</span><span>' + p.end + '</span>'));
     });
   }
 
@@ -1032,13 +1039,16 @@
 
   function switchView(name) {
     if (name === 'more') { try { renderMore(); } catch (e) { } }
-    ['home', 'schedule', 'courses', 'import', 'life', 'express', 'more'].forEach(v => {
+    ['home', 'schedule', 'courses', 'import', 'life', 'express', 'more', 'grades', 'exams', 'rooms'].forEach(v => {
       const el = $('#' + v + 'View');
       if (el) el.classList.toggle('hidden', v !== name);
     });
+    // 教务三页是独立页面（从首页九宫格或「我的」进），没有任何底部 Tab 对应，
+    // 所以四个 Tab 全灭 —— 顶上自带返回键，不会迷路。
+    const navName = JW_VIEWS.indexOf(name) >= 0 ? '' : name;
     document.querySelectorAll('.bottom-nav [data-view]').forEach(b => {
-      b.classList.toggle('active', b.dataset.view === name);
-      if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      b.classList.toggle('active', b.dataset.view === navName);
+      if (b.dataset.view === navName) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     state.view = name;
     // 切视图必须真的滚到顶。
@@ -1252,6 +1262,373 @@
     openSheet(html, (sheet, close) => { sheet.querySelector('#ins-close').onclick = close; });
   }
 
+  /* ───────── 教务数据：成绩 / 考试 / 空教室 ───────── */
+  // 2.1.9：会话不再每次登录。原生侧 JwSession 是进程级单例，一份 WebView 会话
+  // 登录一次用到进程结束；前端只管要数据、渲染、报错。被滑块/验证码挡住时原生
+  // 才拉起一次人工登录页，登完会话归它，这里照常取数。
+  const JW_VIEWS = ['grades', 'exams', 'rooms'];
+  const jw = {
+    grades: null, exams: null, rooms: null,
+    busy: {}, err: {},
+    seq: 0, pending: {},
+    termIdx: 0,
+    opts: { campus: '2', week: 0, days: [1, 2, 3, 4, 5], periods: [1, 2, 3, 4] }
+  };
+
+  function jwBridge(name) {
+    try { return (window.NTU && typeof window.NTU[name] === 'function') ? window.NTU[name] : null; }
+    catch (e) { return null; }
+  }
+
+  function jwParams(kind) {
+    if (kind === 'rooms') {
+      const o = jw.opts;
+      return { campus: o.campus, week: o.week || state.week || 1, days: o.days, periods: o.periods };
+    }
+    return {};
+  }
+
+  function jwLoad(kind, force) {
+    if (!jwBridge('jwFetch')) { jw.err[kind] = '需要手机 App 才能查教务'; jwRender(kind); return; }
+    if (jw.busy[kind]) return;
+    if (!force && jw[kind]) { jwRender(kind); return; }
+    jw.busy[kind] = true; jw.err[kind] = '';
+    const id = ++jw.seq;
+    jw.pending[kind] = id;
+    jwRender(kind);
+    try {
+      window.NTU.jwFetch(kind, JSON.stringify(jwParams(kind)), id);
+    } catch (e) {
+      jw.busy[kind] = false; jw.err[kind] = e.message || '发起失败'; jwRender(kind);
+    }
+  }
+
+  /** 原生回传：ok=false 时 payload 是错误文案；ok=true 时是 JSON 字符串 */
+  function onJwData(requestId, kind, ok, payload) {
+    // 每种数据各自记一个 id：并发（成绩+考试）时不会互相顶掉
+    if (jw.pending[kind] !== Number(requestId)) return;
+    delete jw.pending[kind];
+    jw.busy[kind] = false;
+    if (!ok) { jw.err[kind] = payload || '读取失败'; jwRender(kind); return; }
+    let data = null;
+    try { data = JSON.parse(payload); } catch (e) { jw.err[kind] = '返回格式有误'; jwRender(kind); return; }
+    jw[kind] = data;
+    jw.err[kind] = '';
+    jwRender(kind);
+    try { renderJwGrid(); renderMore(); } catch (e) { }
+  }
+
+  /** 原生清掉了会话缓存：本地数据一起作废 */
+  function onJwReset() {
+    jw.grades = jw.exams = jw.rooms = null;
+    jw.err = {}; jw.busy = {}; jw.pending = {};
+    JW_VIEWS.forEach(jwRender);
+    try { renderJwGrid(); } catch (e) { }
+    toast('已重新登录教务');
+  }
+
+  function jwSkeleton(n) {
+    let s = '';
+    for (let i = 0; i < (n || 3); i++) s += '<div class="jw-skel"></div>';
+    return s;
+  }
+
+  function jwEmpty(msg, sub) {
+    return '<div class="jw-empty">' + esc(msg) + (sub ? '<br>' + esc(sub) : '') + '</div>';
+  }
+
+  /* ---------- 成绩 ---------- */
+  function gradeCard(it) {
+    const fail = it.score != null && it.score < 60;
+    const score = it.scoreText || (it.score != null ? String(it.score) : '—');
+    const tags = [];
+    if (it.credit) tags.push(it.credit + ' 学分');
+    if (it.point != null) tags.push('绩点 ' + it.point.toFixed(1));
+    if (it.assess) tags.push(it.assess);
+    if (it.nature) tags.push(it.nature);
+    return '<div class="jw-card">'
+      + '<div class="jw-card-head"><h3>' + esc(it.name) + '</h3><span>' + esc(score) + '</span></div>'
+      + '<div class="jw-score"><b class="' + (fail ? 'fail' : '') + '">' + esc(score) + '</b>'
+      + '<em>' + (fail ? '不及格' : '分') + '</em></div>'
+      + '<div class="jw-meta">' + tags.map(t => '<span class="jw-tag' + (fail ? ' warn' : '') + '">' + esc(t) + '</span>').join('') + '</div>'
+      + '</div>';
+  }
+
+  function renderGrades() {
+    const host = $('#gradesBody');
+    if (!host) return;
+    if (jw.busy.grades) { host.innerHTML = '<div class="jw-body">' + jwSkeleton(3) + '</div>'; return; }
+    if (jw.err.grades) {
+      host.innerHTML = '<div class="jw-body">' + jwEmpty(jw.err.grades, '点「重试」再来一次')
+        + '<div style="text-align:center;margin-top:18px"><button class="btn primary" id="jwGradesRetry">重试</button></div></div>';
+      const b = $('#jwGradesRetry'); if (b) b.onclick = () => jwLoad('grades', true);
+      return;
+    }
+    const d = jw.grades;
+    if (!d) { host.innerHTML = '<div class="jw-body">' + jwEmpty('还没读取', '进这一页会自动取数') + '</div>'; return; }
+    const terms = d.terms || [];
+    if (!terms.length) { host.innerHTML = '<div class="jw-body">' + jwEmpty('本学期还没有成绩', '期末出分后会自动出现') + '</div>'; return; }
+    const idx = Math.min(jw.termIdx, terms.length - 1);
+    const t = terms[idx];
+    const seg = terms.length > 1
+      ? '<div class="seg" id="jwTerms">' + terms.map((x, i) =>
+        '<button data-t="' + i + '" class="' + (i === idx ? 'on' : '') + '">' + esc(x.label) + '</button>').join('') + '</div>'
+      : '';
+    const summary = '<div class="insight-grid">'
+      + '<div class="insight-row"><span>绩点</span><b>' + (t.gpa == null ? '—' : t.gpa.toFixed(2)) + '</b></div>'
+      + '<div class="insight-row"><span>学分</span><b>' + t.credits + '</b></div>'
+      + '<div class="insight-row"><span>均分</span><b>' + (t.avg == null ? '—' : t.avg) + '</b></div>'
+      + '<div class="insight-row"><span>门数</span><b>' + t.count + ' 门 · 及格 ' + t.passed + (t.failed ? ' · 挂 ' + t.failed : '') + '</b></div>'
+      + '</div>';
+    host.innerHTML = '<div class="jw-body">' + seg + summary + (t.items || []).map(gradeCard).join('') + '</div>';
+    const s = $('#jwTerms');
+    if (s) s.onclick = e => {
+      const b = e.target.closest('button[data-t]'); if (!b) return;
+      jw.termIdx = Number(b.dataset.t); renderGrades();
+    };
+  }
+
+  /* ---------- 考试 ---------- */
+  function examCard(it) {
+    const day = it.date ? it.date.slice(5).replace('-', '/') : '待定';
+    const time = it.start ? it.start + (it.end ? '–' + it.end : '') : (it.timeText || '');
+    const where = [it.room ? '@' + it.room : '', it.campus].filter(Boolean).join(' · ');
+    const tags = [];
+    if (it.seat) tags.push('座位 ' + it.seat);
+    if (it.way) tags.push(it.way);
+    return '<div class="jw-card">'
+      + '<div class="jw-card-head"><h3>' + esc(it.name) + '</h3><span>' + esc(day) + '</span></div>'
+      + '<div class="jw-score"><b>' + esc(time || '待定') + '</b><em>' + esc(where || '考场待定') + '</em></div>'
+      + (tags.length ? '<div class="jw-meta">' + tags.map(t => '<span class="jw-tag">' + esc(t) + '</span>').join('') + '</div>' : '')
+      + '</div>';
+  }
+
+  function renderExams() {
+    const host = $('#examsBody');
+    if (!host) return;
+    if (jw.busy.exams) { host.innerHTML = '<div class="jw-body">' + jwSkeleton(2) + '</div>'; return; }
+    if (jw.err.exams) {
+      host.innerHTML = '<div class="jw-body">' + jwEmpty(jw.err.exams, '点「重试」再来一次')
+        + '<div style="text-align:center;margin-top:18px"><button class="btn primary" id="jwExamsRetry">重试</button></div></div>';
+      const b = $('#jwExamsRetry'); if (b) b.onclick = () => jwLoad('exams', true);
+      return;
+    }
+    const d = jw.exams;
+    if (!d) { host.innerHTML = '<div class="jw-body">' + jwEmpty('还没读取', '进这一页会自动取数') + '</div>'; return; }
+    const items = d.items || [];
+    if (!items.length) { host.innerHTML = '<div class="jw-body">' + jwEmpty('还没有考试安排', '排考出来后会显示在这里') + '</div>'; return; }
+    host.innerHTML = '<div class="jw-body">' + items.map(examCard).join('') + '</div>';
+  }
+
+  /* ---------- 空教室 ---------- */
+  const JW_DAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
+
+  /* 节次按 上午 / 中午 / 晚上 分组：以作息表的开始时间判定，
+     没读到作息表就按 NTU 默认档位（1-5 上午、6-9 中午、10-12 晚上）兜底 */
+  const JW_PERIOD_GROUPS = [
+    { key: 'am', label: '上午', to: 12 * 60 },
+    { key: 'noon', label: '中午', to: 18 * 60 },
+    { key: 'pm', label: '晚上', to: 24 * 60 }
+  ];
+
+  function jwGroupOf(p) {
+    const list = (state.data && state.data.periods) || [];
+    const it = list[p - 1];
+    const m = it && /^(\d{1,2}):(\d{2})$/.exec(String(it.start || ''));
+    const mins = m ? (Number(m[1]) * 60 + Number(m[2])) : (p <= 5 ? 8 * 60 : p <= 9 ? 14 * 60 : 19 * 60);
+    for (let i = 0; i < JW_PERIOD_GROUPS.length; i++) {
+      if (mins < JW_PERIOD_GROUPS[i].to) return JW_PERIOD_GROUPS[i].key;
+    }
+    return 'pm';
+  }
+
+  function jwGroupLabel(key) {
+    for (let i = 0; i < JW_PERIOD_GROUPS.length; i++) if (JW_PERIOD_GROUPS[i].key === key) return JW_PERIOD_GROUPS[i].label;
+    return '';
+  }
+
+  function jwGroupPeriods(key) {
+    const out = [];
+    for (let p = 1; p <= 12; p++) if (jwGroupOf(p) === key) out.push(p);
+    return out;
+  }
+
+  function renderRoomChips() {
+    const days = $('#roomDays'), periods = $('#roomPeriods');
+    if (days) {
+      days.innerHTML = JW_DAY_LABELS.map((n, i) =>
+        '<button class="chip' + (jw.opts.days.indexOf(i + 1) >= 0 ? ' on' : '') + '" data-d="' + (i + 1) + '">' + n + '</button>').join('');
+    }
+    if (periods) {
+      let html = '';
+      JW_PERIOD_GROUPS.forEach(g => {
+        const ps = jwGroupPeriods(g.key);
+        if (!ps.length) return;
+        const all = ps.every(p => jw.opts.periods.indexOf(p) >= 0);
+        html += '<div class="pgroup"><button class="pgroup-label' + (all ? ' on' : '') + '" data-g="' + g.key + '">'
+          + g.label + '</button><div class="chips">'
+          + ps.map(p => '<button class="chip' + (jw.opts.periods.indexOf(p) >= 0 ? ' on' : '') + '" data-p="' + p + '">' + p + '</button>').join('')
+          + '</div></div>';
+      });
+      periods.innerHTML = html;
+    }
+  }
+
+  /* 整组开关：全亮就整组关掉（至少留一节），否则整组点亮 */
+  function toggleGroup(key) {
+    const ps = jwGroupPeriods(key);
+    if (!ps.length) return;
+    const all = ps.every(p => jw.opts.periods.indexOf(p) >= 0);
+    if (all) {
+      const rest = jw.opts.periods.filter(p => ps.indexOf(p) < 0);
+      jw.opts.periods = rest.length ? rest : [ps[0]];
+    } else {
+      ps.forEach(p => { if (jw.opts.periods.indexOf(p) < 0) jw.opts.periods.push(p); });
+    }
+    jw.opts.periods.sort((a, b) => a - b);
+  }
+
+  function toggleIn(list, v) {
+    const i = list.indexOf(v);
+    if (i >= 0) { if (list.length > 1) list.splice(i, 1); }
+    else list.push(v);
+    list.sort((a, b) => a - b);
+  }
+
+  function renderRooms() {
+    renderRoomChips();
+    const host = $('#roomsBody');
+    if (!host) return;
+    if (jw.busy.rooms) { host.innerHTML = '<div class="jw-body">' + jwSkeleton(4) + '</div>'; return; }
+    if (jw.err.rooms) {
+      host.innerHTML = '<div class="jw-body">' + jwEmpty(jw.err.rooms, '点「查询」再来一次') + '</div>';
+      return;
+    }
+    const d = jw.rooms;
+    if (!d) { host.innerHTML = '<div class="jw-body">' + jwEmpty('选好校区、周次、星期和节次', '点「查询空教室」开始') + '</div>'; return; }
+    const items = d.items || [];
+    if (!items.length) {
+      host.innerHTML = '<div class="jw-body">' + jwEmpty('这个时段没有空教室', '换个节次或校区试试') + '</div>';
+      return;
+    }
+    host.innerHTML = '<div class="jw-body">'
+      + '<p class="hint" style="margin:14px 0 0">共 ' + items.length + ' 间可用（接口返回 ' + (d.scanned || 0) + ' 间排课教室，按「可借用」过滤）</p>'
+      + items.map(r => '<div class="jw-room"><div class="jw-room-main"><b>' + esc(r.room) + '</b>'
+        + '<span>' + esc([r.campus, r.building, r.floor ? r.floor + '楼' : '', r.category].filter(Boolean).join(' · ')) + '</span></div>'
+        + '<div class="jw-room-seat"><b>' + (r.seats || '—') + '</b>座</div></div>').join('')
+      + '</div>';
+  }
+
+  function jwRender(kind) {
+    if (kind === 'grades') renderGrades();
+    else if (kind === 'exams') renderExams();
+    else if (kind === 'rooms') renderRooms();
+  }
+
+  function openJw(kind) {
+    switchView(kind);
+    // 空教室是查询型数据：每次进来都不带上次的条件和结果，让人先选再查
+    if (kind === 'rooms') { jw.rooms = null; jw.err.rooms = ''; jwRender('rooms'); return; }
+    if (!jw[kind] && !jw.busy[kind] && !jw.err[kind]) jwLoad(kind);
+  }
+
+  /* ───────── 教务三页统一入口（2.1.9） ───────── */
+  // 老板要的是「进一次、登一次、之后不再登」。登录那一次由原生 JwSession 负责：
+  // 它先探会话，活着直接取数；被滑块/短信验证挡住才拉起一次人工登录页。
+  // 前端这边只做两件事：别的页顺手把三份数据都取回来（同一份会话，不额外登录），
+  // 以及在没有数据时给出明确的「第一次点会登录一次」的提示。
+  let jwWarmed = false;
+
+  function jwHasAny() {
+    return !!(jw.grades || jw.exams || jw.rooms);
+  }
+
+  /** 三份数据一起拉。各自记 id，原生串行、前端并发也不互相顶。 */
+  function jwWarmup(force) {
+    jwWarmed = true;
+    jwLoad('grades', force);
+    jwLoad('exams', force);
+  }
+
+  /** 首页九宫格 / 我的页点进来 */
+  function openJwUnified(kind) {
+    const first = !jwHasAny();
+    switchView(kind);
+    if (kind === 'rooms') { jw.rooms = null; jw.err.rooms = ''; jwRender('rooms'); }
+    else if (!jw[kind] && !jw.busy[kind] && !jw.err[kind]) jwLoad(kind);
+    // 第一次进来：顺手把另两份也取回来，之后所有页都不再碰登录
+    if (first) {
+      jwWarmup(false);
+      toast('正在读取教务数据，第一次需要登录一次…');
+    }
+  }
+
+  function renderJwGrid() {
+    const g = jw.grades, ex = jw.exams, rm = jw.rooms;
+    const setB = function (id, v) { const el = document.getElementById(id); if (el) el.textContent = v || ''; };
+    setB('jwGridGrades', '');
+    setB('jwGridExams', '');
+    setB('jwGridRooms', '');
+    // 「我的」页三行同步显示条数，空着比显示 0 好看
+    setB('meGradesV', g && g.total && g.total.count ? String(g.total.count) + ' 门' : '');
+    setB('meExamsV', ex && ex.items && ex.items.length ? String(ex.items.length) + ' 场' : '');
+    setB('meRoomsV', rm && rm.items && rm.items.length ? String(rm.items.length) + ' 间' : '');
+  }
+
+  function bindJwGrid() {
+    const grid = document.getElementById('jwGrid');
+    if (!grid) return;
+    grid.onclick = function (e) {
+      const b = e.target.closest('.jw-grid-btn');
+      if (!b) return;
+      const k = b.dataset.jw;
+      if (k) { openJwUnified(k); return; }
+      if (b.id === 'jwGridRefresh') {
+        if (!jwHasAny()) { jwWarmed = true; }
+        jwWarmup(true);
+        refreshAssets();
+        toast('已刷新教务、电量与洗衣');
+        return;
+      }
+    };
+    renderJwGrid();
+  }
+
+  function bindJw() {
+    // 三页顶部的返回键：回首页（从哪进都回首页，比回「我的」直觉）
+    document.querySelectorAll('[data-jw-back]').forEach(function (b) {
+      b.onclick = function () { switchView('home'); };
+    });
+    bind('#jwGradesRefresh', function () { jwLoad('grades', true); });
+    bind('#jwExamsRefresh', function () { jwLoad('exams', true); });
+    const campus = $('#roomCampus'), week = $('#roomWeek'), go = $('#roomGo');
+    if (campus) {
+      campus.value = jw.opts.campus;
+      campus.onchange = () => { jw.opts.campus = campus.value; };
+    }
+    if (week) {
+      if (!jw.opts.week) jw.opts.week = state.week || 1;
+      week.value = String(jw.opts.week);
+      week.onchange = () => { jw.opts.week = Math.max(1, Math.min(30, parseInt(week.value, 10) || 1)); week.value = String(jw.opts.week); };
+    }
+    const days = $('#roomDays'), periods = $('#roomPeriods');
+    if (days) days.onclick = e => {
+      const b = e.target.closest('button[data-d]'); if (!b) return;
+      toggleIn(jw.opts.days, Number(b.dataset.d)); renderRoomChips();
+    };
+    if (periods) periods.onclick = e => {
+      const g = e.target.closest('button[data-g]');
+      if (g) { toggleGroup(g.dataset.g); renderRoomChips(); return; }
+      const b = e.target.closest('button[data-p]'); if (!b) return;
+      toggleIn(jw.opts.periods, Number(b.dataset.p)); renderRoomChips();
+    };
+    if (go) go.onclick = () => jwLoad('rooms', true);
+    renderRoomChips();
+    // 空教室：每次进来都从「没选过」的状态开始（上次的条件留在 opts 里只是显示，
+    // 结果一律清空，必须自己点一次「查询空教室」）
+    jw.rooms = null;
+  }
+
   /* ───────── 启动 ───────── */
   /** 绑定点击；元素不存在时安静跳过（界面精简后有些按钮会被移除） */
   function bind(selector, handler) {
@@ -1290,10 +1667,16 @@
     setText('#meTimeV', term);
     setText('#meAllV', (d.courses || []).length + ' 门');
 
+    // 教务三行：取过的直接显示条数，没取过的留空（别显示 0，看着像没成绩）
+    // 条数由 renderJwGrid() 统一填（#meGradesV / #meExamsV / #meRoomsV）
+
     const r = (function () { try { return weekInsights(); } catch (e) { return null; } })();
     // 本周口径：它统计的是"这一周实际在上"的课，不是课表总门数，所以必须写"本周"，
     // 否则和下面「全部课程 11 门」并排看会以为是两套数据对不上。
+    // 教务三行：取过的直接显示条数，没取过的留空（别显示 0，看着像没成绩）
+    // 条数由 renderJwGrid() 统一填（#meGradesV / #meExamsV / #meRoomsV）
     setText('#meInsightV', r ? ('本周 ' + r.courses + ' 门 · 早八 ' + r.early) : '');
+    if (!r) setText('#meInsightV', '暂无课表数据');
 
     let ver = '';
     try { ver = (window.NTU && typeof window.NTU.appVersion === 'function') ? window.NTU.appVersion() : ''; } catch (e) { ver = ''; }
@@ -1303,6 +1686,7 @@
     document.querySelectorAll('[data-theme-mark]').forEach(function (el) {
       el.classList.toggle('on', el.dataset.themeMark === mode);
     });
+    try { renderJwGrid(); } catch (e) { }
     syncThemeColor(true);
   }
 
@@ -1313,6 +1697,14 @@
     bind('#meRowAdd', function () { openAddMenu(); });
     bind('#meRowInsight', function () { openInsight(); });
     bind('#meRowAll', function () { switchView('courses'); });
+    // 教务三页独立返回（2.1.9）：不再挂成「我的」的子页
+    bind('#meRowGrades', function () { openJwUnified('grades'); });
+    bind('#meRowExams', function () { openJwUnified('exams'); });
+    bind('#meRowRooms', function () { openJwUnified('rooms'); });
+    bind('#meRowJwReset', function () {
+      if (window.NTU && typeof window.NTU.jwReset === 'function') { window.NTU.jwReset(); return; }
+      toast('请在手机上使用');
+    });
     bind('#meRowLight', function () { applyTheme('light'); save(); renderMore(); });
     bind('#meRowDark', function () { applyTheme('dark'); save(); renderMore(); });
     bind('#meRowAuto', function () { applyTheme('auto'); save(); renderMore(); });
@@ -1326,6 +1718,22 @@
       const url = 'https://xucheng.ccwu.cc/privacy';
       if (window.NTU && typeof window.NTU.openCampus === 'function') window.NTU.openCampus(url, '隐私政策');
       else window.open(url, '_blank');
+    });
+    // 开发者联系方式：点一下复制 QQ 号，长按/选中也能手动抄
+    bind('#meRowQQ', async function () {
+      const qq = '2277365972';
+      try {
+        await navigator.clipboard.writeText(qq);
+        toast('QQ 号已复制：' + qq);
+      } catch (e) {
+        const ta = el('textarea');
+        ta.value = qq;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); toast('QQ 号已复制：' + qq); }
+        catch (e2) { toast('开发者 QQ：' + qq); }
+        ta.remove();
+      }
     });
   }
   /** 长按标题弹出的工具面板：设置 / 导出 / 诊断 / 洞察 / 全部课程 */
@@ -1394,6 +1802,7 @@
       ? { school: Number(cfg.school), building: Number(cfg.building), room: Number(cfg.room), label: cfg.label || '已选房间' }
       : null;
   }
+  let lastCardAutoAt = 0;
   let powerBusy = false;
   let powerError = '';
   let pendingPowerCfg = null;
@@ -1448,6 +1857,16 @@
       return;
     }
     powerBusy = true; pendingPowerCfg = { ...cfg, requestId: ++powerSeq }; powerError = ''; renderAssets();
+    // 2.0.84：原生回调丢了（WebView 重建 / 请求被系统掐断）时，powerBusy 会一直 true，
+    // 之后所有自动刷新都被这里的前置判断挡掉 —— 这就是「一天没自动刷新」的真因。
+    // 25 秒后无条件放开，让下一轮定时器重新发起。
+    const seqGuard = pendingPowerCfg.requestId;
+    setTimeout(() => {
+      if (pendingPowerCfg && pendingPowerCfg.requestId === seqGuard) {
+        pendingPowerCfg = null; powerBusy = false;
+        powerError = '超时未返回'; renderAssets();
+      }
+    }, 25000);
     try {
       if (typeof window.NTU.powerFetchAsync === 'function') {
         window.NTU.powerFetchAsync(cfg.school, cfg.building, cfg.room, pendingPowerCfg.requestId);
@@ -2000,6 +2419,7 @@
     }
     bind('#btnImport', openImport);
     bindMore();
+    bindJw();
     // 课表页顶栏的「教务导入」：与导入页/更多页同一个动作
     bind('#btnScheduleImport', () => triggerImport());
     bind('#btnExport', openExport);
@@ -2024,6 +2444,14 @@
     // 无障碍开关条：一键跳到系统无障碍设置并把本应用勾上（原生侧负责写 settings）。
     bind('#btnEnableA11y', (e) => {
       if (e && e.stopPropagation) e.stopPropagation();
+      // 2.1.28：优先走原生「一键重开」——能写就直接写进设置，写不进去也会跳到无障碍列表
+      if (window.NTU && typeof window.NTU.enableCardService === 'function') {
+        try {
+          const r = JSON.parse(window.NTU.enableCardService() || '{}');
+          toast(r.written ? '已开启，返回后自动读数' : '在列表里打开「医刻 · 校园卡余额」');
+        } catch (err) { toast('在列表里打开「医刻 · 校园卡余额」'); }
+        return;
+      }
       if (window.NTU && typeof window.NTU.openA11ySettings === 'function') {
         window.NTU.openA11ySettings();
         toast('勾选「医刻」即可，返回后自动读数');
@@ -2076,16 +2504,190 @@
       else toast('请在手机上使用');
     });
     bind('#btnCardRecharge', () => openCampus(RECHARGE_PAGE, '校园卡充值'));
-    // 快递 Tab：先切到快递视图（底部导航得跟着亮），再由用户点「在 App 内打开」进原生取件页。
-    // 2.0.67 修正：以前 Android 上直接 return 掉 switchView，expressView 成了死代码、
-    // 底部 Tab 也不亮；现在视图先切，原生页由按钮触发，不再一进 Tab 就弹一个页盖上来。
-    const navExpress = $('#navExpress');
-    if (navExpress) navExpress.onclick = () => { switchView('express'); };
-    const btnExpressOpen = $('#btnExpressOpen');
-    if (btnExpressOpen) btnExpressOpen.onclick = () => {
-      if (window.NTU && typeof window.NTU.openPickup === 'function') window.NTU.openPickup();
-      else toast('浏览器里没有菜鸟登录态，请在手机 App 内打开');
+    // ── 快递页（2.0.81）──────────────────────────────────────────────
+    // 以前这里只有一张静态说明卡，要看身份码必须点进原生取件页。
+    // 现在进 Tab 直接铺「身份码 + 待取包裹」：数据走 NTU.pickupData 异步桥，
+    // 条形码走 NTU.pickupBarcode 出 PNG；原生页只留作「登录 / 换号」入口。
+    let expressSeq = 0;
+    let expressBarSeq = 0;
+    let expressBusy = false;
+    let expressData = null;
+    let expressAt = 0;
+
+    function expressEl(id) { return document.getElementById(id); }
+
+    function expressExplain(ret) {
+      const r = String(ret || '');
+      if (!r) return '淘宝没返回内容，点「刷新」重试。';
+      if (r === 'NO_LOGIN') return '还没登录淘宝，点上面的按钮登录一次。';
+      if (r.indexOf('RISK') >= 0 || r.indexOf('RGV587') >= 0 ||
+          r.indexOf('TRAFFIC_LIMIT') >= 0 || r.indexOf('FAIL_BIZ_SYS_LIMIT') >= 0)
+        return '触发淘宝风控：等 10 分钟或换个网络再试，别连点。';
+      if (r.indexOf('SESSION_EXP') >= 0) return '淘宝登录已失效：点上面的按钮重新登录一次。';
+      if (r.indexOf('TOKEN_') >= 0) return '票据刷新失败：点「刷新」再试一次。';
+      if (r.indexOf('waybill-5026') >= 0 || r.indexOf('手淘用户不存在') >= 0)
+        return '这个淘宝号在菜鸟驿站还没有档案：先在手机淘宝里打开一次「菜鸟驿站」，再回来刷新。';
+      if (r.indexOf('API_NOT_FOUNDED') >= 0) return '接口名写错了（代码问题，不是登录问题）。';
+      if (r.indexOf('NET:') === 0) return '网络请求失败：检查网络后点「刷新」。';
+      if (r.indexOf('EX:') === 0) return '取码出错：' + r.slice(3);
+      return r;
+    }
+
+    function requestExpress() {
+      const login = expressEl('expressLogin');
+      const card = expressEl('expressIdCard');
+      const hint = expressEl('expressPkgHint');
+      if (!(window.NTU && typeof window.NTU.pickupData === 'function')) {
+        if (login) login.classList.remove('hidden');
+        if (card) card.classList.add('hidden');
+        if (hint) hint.textContent = '浏览器里没有菜鸟登录态，请在手机 App 内打开。';
+        return;
+      }
+      if (expressBusy) return;
+      expressBusy = true;
+      expressSeq += 1;
+      if (hint) hint.textContent = '正在读取身份码和包裹…';
+      try {
+        window.NTU.pickupData(expressSeq);
+      } catch (e) {
+        expressBusy = false;
+        if (hint) hint.textContent = '取码失败：' + e.message;
+      }
+    }
+
+    window.onPickupData = (id, raw) => {
+      if (id !== expressSeq) return;            // 迟到的旧响应直接丢
+      expressBusy = false;
+      let d = null;
+      try { d = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { d = null; }
+      if (!d) { const h = expressEl('expressPkgHint'); if (h) h.textContent = '返回内容无法解析，点「刷新」重试。'; return; }
+      expressData = d;
+      expressAt = d.at || Date.now();
+
+      const logged = !!d.logged;
+      const login = expressEl('expressLogin');
+      const card = expressEl('expressIdCard');
+      if (login) login.classList.toggle('hidden', logged);
+
+      const code = String(d.code || '').trim();
+      if (card) card.classList.toggle('hidden', !code);
+      if (code) {
+        const codeEl = expressEl('expressCode');
+        if (codeEl) codeEl.textContent = code;
+        const phoneEl = expressEl('expressPhone');
+        if (phoneEl) {
+          const masked = String(d.boundPhone || '');
+          phoneEl.textContent = masked || (d.account ? d.account : '已认证账号');
+        }
+        const img = expressEl('expressBar');
+        const cssW = Math.max(220, Math.round((img && img.parentElement ? img.parentElement.clientWidth : 0) || 300));
+        const dpr = window.devicePixelRatio || 2;
+        expressBarSeq += 1;
+        try {
+          window.NTU.pickupBarcode(code, Math.round(cssW * dpr), Math.round(64 * dpr), expressBarSeq);
+        } catch (e) { }
+      }
+
+      const st = expressEl('expressStatus');
+      if (st) {
+        if (!logged) st.textContent = '还没登录淘宝，先登录一次。';
+        else if (code) {
+          const dt = new Date(d.at || Date.now());
+          st.textContent = '身份码已刷新（' + ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2) + '）。';
+        }
+        else if (d.error) st.textContent = '没取到身份码：' + expressExplain(d.error);
+        else st.textContent = '正在读取身份码…';
+      }
+
+      const rows = Array.isArray(d.packages) ? d.packages : [];
+      const box = expressEl('expressPkgs');
+      const countEl = expressEl('expressCount');
+      if (countEl) countEl.textContent = rows.length ? (rows.length + ' 件') : '';
+      if (box) {
+        box.innerHTML = '';
+        if (!rows.length) {
+          const empty = document.createElement('div');
+          empty.className = 'express-empty';
+          empty.textContent = logged ? '当前没有待取包裹。' : '登录后这里会列出还在驿站的包裹。';
+          box.appendChild(empty);
+        }
+        rows.forEach(r => {
+          const el = document.createElement('div');
+          el.className = 'express-item';
+          const pick = String(r.pickup || '').trim();
+          el.innerHTML =
+            '<div class="express-item-main">' +
+              '<div class="express-item-name">' + esc(r.name || '包裹') + '</div>' +
+              '<div class="express-item-station">' + esc(r.station || '菜鸟驿站') + '</div>' +
+            '</div>' +
+            (pick ? '<div class="express-item-pick"><span>取件码</span><strong>' + esc(pick) + '</strong></div>' : '');
+          box.appendChild(el);
+        });
+      }
+      const hint = expressEl('expressPkgHint');
+      if (hint) {
+        if (!logged) hint.textContent = '登录后这里会列出还在驿站的包裹。';
+        else if (rows.length) hint.textContent = '共 ' + rows.length + ' 件在驿站，已取件的会自己消失。';
+        else if (!code && d.error) hint.textContent = '没取到数据：' + expressExplain(d.error);
+        else hint.textContent = '';
+      }
     };
+
+    window.onPickupBarcode = (id, url) => {
+      if (id !== expressBarSeq) return;
+      const img = expressEl('expressBar');
+      if (!img) return;
+      if (!url) { img.removeAttribute('src'); return; }
+      img.src = url;
+      img.style.width = '100%';
+      img.style.height = 'auto';
+    };
+
+    const navExpress = $('#navExpress');
+    if (navExpress) navExpress.onclick = () => {
+      switchView('express');
+      // 超过 60 秒就重取：身份码本来就会轮换，顺便把「刚登录回来」也接上。
+      if (!expressData || Date.now() - expressAt > 60000) requestExpress();
+    };
+    bind('#btnExpressRefresh', () => requestExpress());
+    bind('#btnExpressRefresh2', () => requestExpress());
+    bind('#btnExpressEnlarge', () => {
+      const src = (expressEl('expressBar') || {}).src;
+      if (!src) { toast('还没有身份码，先点刷新'); return; }
+      const zi = expressEl('expressZoomImg');
+      if (zi) zi.src = src;
+      const zc = expressEl('expressZoomCode');
+      if (zc) zc.textContent = (expressData && expressData.code) || '';
+      const z = expressEl('expressZoom');
+      if (z) z.classList.remove('hidden');
+    });
+    bind('#btnExpressZoomClose', () => {
+      const z = expressEl('expressZoom');
+      if (z) z.classList.add('hidden');
+    });
+    bind('#btnExpressOpen', () => {
+      if (window.NTU && typeof window.NTU.pickupLogin === 'function') window.NTU.pickupLogin();
+      else if (window.NTU && typeof window.NTU.openPickup === 'function') window.NTU.openPickup();
+      else toast('浏览器里没有菜鸟登录态，请在手机 App 内打开');
+    });
+    // 换号：只清淘宝槽的 Cookie（校园生活的登录态不动），再进登录页
+    const switchAccount = () => {
+      if (window.NTU && typeof window.NTU.pickupSwitch === 'function') {
+        window.NTU.pickupSwitch();
+        // 登录页是原生 Activity，回来时 onResume 会再预取一次；这里先把旧码淡掉提示一下
+        const card = expressEl('expressIdCard');
+        if (card) card.classList.add('hidden');
+        const hint = expressEl('expressPkgHint');
+        if (hint) hint.textContent = '已清掉这个淘宝号的登录态，正在打开登录页…';
+        expressData = null;
+        expressAt = 0;
+      } else if (window.NTU && typeof window.NTU.pickupLogin === 'function') {
+        window.NTU.pickupLogin();
+      } else toast('浏览器里没有菜鸟登录态，请在手机 App 内打开');
+    };
+    bind('#btnExpressSwitch', switchAccount);
+    // App 冷启动就预取一次，点进快递 Tab 时基本是秒显。
+    if (window.NTU && typeof window.NTU.pickupData === 'function') setTimeout(requestExpress, 900);
     bind('#btnDiagnostics', () => download('课表-脱敏诊断.json', JSON.stringify(diagnostics(), null, 2), 'application/json'));
     bind('#btnInsight', openInsight);
     bind('#btnAllCourses', () => switchView('courses'));
@@ -2114,6 +2716,10 @@
     renderAll();
     switchView('home');
     // 选定房间后打开首页查询；停留首页期间每 5 分钟更新一次
+    bindJwGrid();
+    // 校园卡余额：只在用户自己点「校园卡余额」时读一次（2.1.36 起）。
+    // 以前这里有个 60 秒轮询，读数超过 8 分钟就自动跳今日校园 —— 那是「为了读取而读取」，
+    // 会在用户正用别的东西时把手机抢走。已删除。
     setTimeout(() => refreshPower(true), 600);
     setTimeout(() => refreshLaundry(true), 900);
     setTimeout(() => renderAssets(), 400);   // 读一次校园卡缓存
@@ -2121,7 +2727,7 @@
     // 回到前台就刷一次，保证看到的是最新电量与洗衣剩余
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || state.view !== 'home') return;
-      if (pendingPowerPicker) {
+      if (typeof pendingPowerPicker !== 'undefined' && pendingPowerPicker) {
         pendingPowerPicker = false;
         setTimeout(() => { if (powerCfg()) refreshPower(true); }, 500);
         return;
@@ -2145,11 +2751,13 @@
     function handleBack() {
       const sheet = document.querySelector('#sheetHost .sheet-mask');
       if (sheet) { closeSheet(); return 'closed-sheet'; }
+      if (JW_VIEWS.indexOf(state.view) >= 0) { switchView('home'); return 'back-to-home'; }
       if (state.view !== 'schedule') { switchView('schedule'); return 'back-to-schedule'; }
       return 'exit';
     }
     window.__KB_APP__ = { state, renderAll, renderAssets, refreshAssets, refreshPower, onPowerResult, onPowerListsResult,
-    openPower, openPowerLogin, onPowerLoginResult, onPowerAlive, openRechargeSheet, onPowerRechargeResult, refreshLaundry, onLaundryResult, onScan, importText, previewImport, diagnostics, save, switchView, weekInsights, openInsight, handleBack };
+    openPower, openPowerLogin, onPowerLoginResult, onPowerAlive, openRechargeSheet, onPowerRechargeResult, refreshLaundry, onLaundryResult, onScan, importText, previewImport, diagnostics, save, switchView, weekInsights, openInsight, handleBack,
+    openJw, jwLoad, onJwData, onJwReset, openJwUnified, jwWarmup, renderJwGrid, bindJwGrid };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

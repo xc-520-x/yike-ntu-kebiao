@@ -36,7 +36,7 @@
         <a class="btn primary" href="#download">立即下载 APK</a>
         <a class="btn ghost" href="/privacy">阅读隐私政策</a>
       </div>
-      <p class="meta">当前版本 <strong>2.0.74</strong> · Android 7.0 及以上 · 安装包约 0.6 MB</p>
+      <p class="meta">当前版本 <strong>2.1.41</strong> · 兼容 Android 7.0（API 24）及以上 · 安装包约 0.7 MB</p>
     </div>
   </section>
 
@@ -60,10 +60,10 @@
       <div class="dl-card">
         <div class="dl-head">
           <div>
-            <div class="dl-name">医刻 <span class="ver">2.0.74</span></div>
-            <div class="dl-info">cn.ntu.kebiao · 558 KB · 更新于 2026-12-12</div>
+            <div class="dl-name">医刻 <span class="ver">2.1.41</span></div>
+            <div class="dl-info">cn.ntu.kebiao · 734 KB · 更新于 2026-12-14</div>
           </div>
-          <a class="btn primary" href="download/YiKe-2.0.74.apk" download>下载 APK</a>
+          <a class="btn primary" href="download/YiKe-2.1.41.apk" download>下载 APK</a>
         </div>
         <ol class="steps">
           <li>下载完成后点击安装包，若提示「未知来源」，在系统设置里允许本次安装。</li>
@@ -72,9 +72,24 @@
         </ol>
         <div class="sha">
           <span>SHA-256</span>
-          <code>712E06B8665EC70C05E4248E70834D9FB1EC640A674A122D1D89F8565648547E</code>
+          <code>28B8C05C80DE0617EA1E7E7151E381C97C353ED561BEAB6D7F4FB2FA02A8430B</code>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section id="compat" class="compat-sec">
+    <div class="wrap">
+      <h2 class="sec-title">兼容性与运行要求</h2>
+      <div class="compat-grid">
+        <div class="compat-item"><b>系统版本</b><span>Android 7.0 – 17（API 24 – 37）</span></div>
+        <div class="compat-item"><b>已实测机型</b><span>HONOR BKQ-AN10 · Android 17 · 1256×2808</span></div>
+        <div class="compat-item"><b>CPU 架构</b><span>arm64-v8a / armeabi-v7a，无原生 so 依赖</span></div>
+        <div class="compat-item"><b>屏幕</b><span>竖屏手机；适配刘海屏、挖孔屏</span></div>
+        <div class="compat-item"><b>网络</b><span>需能访问 tdjw / authserver / pay / card .ntu.edu.cn；校外请连学校 VPN</span></div>
+        <div class="compat-item"><b>不需要</b><span>root、Google 服务、Xposed</span></div>
+      </div>
+      <p class="compat-note">Android 10 及以上，「校园卡余额」需手动开启一次无障碍权限；覆盖安装或强制停止后台后，系统会关闭该权限，重新开启即可，其余功能不受影响。</p>
     </div>
   </section>
 
@@ -83,7 +98,18 @@
       <h2 class="sec-title">常见问题</h2>
       <details><summary>会收集我的个人信息吗？</summary><p>不会。所有账号凭据只保存在本机加密存储中，App 没有自建服务器，不做任何数据回传。详见<a href="/privacy">隐私政策</a>。</p></details>
       <details><summary>为什么需要无障碍权限？</summary><p>仅用于「一键打开今日校园扫一扫」这类跨应用跳转，可随时在系统设置中关闭，关闭后其余功能不受影响。</p></details>
-      <details><summary>支持哪些安卓版本？</summary><p>Android 7.0（API 24）及以上，已在 Android 13 / 14 / 17 真机验证。</p></details>
+      <details><summary>支持哪些安卓版本？</summary>
+        <p><strong>最低 Android 7.0（API 24），最高已在 Android 17（API 37）真机验证。</strong></p>
+        <ul class="compat">
+          <li><b>系统</b>：Android 7.0 – 17（API 24 – 37）；targetSdk 34</li>
+          <li><b>架构</b>：arm64-v8a / armeabi-v7a 通用，无原生 so 依赖</li>
+          <li><b>已实测机型</b>：HONOR BKQ-AN10（MagicOS / Android 17，1256×2808）</li>
+          <li><b>屏幕</b>：竖屏手机；适配刘海屏与挖孔屏，平板可用但布局按手机比例</li>
+          <li><b>网络</b>：需能访问校内域名（tdjw / authserver / pay / card .ntu.edu.cn）；校外需连学校 VPN</li>
+          <li><b>不需要</b>：root、Google 服务、Xposed</li>
+        </ul>
+        <p class="compat-note">Android 7–9 可完整使用；Android 10+ 因系统限制，「校园卡余额」需手动开启一次无障碍权限，覆盖安装或强制停止后台后需重新开启。</p>
+      </details>
       <details><summary>更新怎么装？</summary><p>下载新版本 APK 直接覆盖安装即可，本地数据与登录状态会保留。</p></details>
     </div>
   </section>
@@ -102,8 +128,9 @@
       </div>
     </div>
     <div class="foot-legal">
-      <span>开发者：许程</span>
-      <span>联系邮箱：<a href="mailto:18360728096@163.com">18360728096@163.com</a></span>
+      <span>开发者：xvb</span>
+      <span>联系方式：QQ 2277365972</span>
+      <span>兼容 Android 7.0 – 17</span>
       <span>ICP 备案办理中</span>
     </div>
   </div>

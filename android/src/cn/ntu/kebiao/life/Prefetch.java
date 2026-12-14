@@ -15,10 +15,10 @@ import android.content.SharedPreferences;
 public final class Prefetch {
 
     private static final String API_IDENTITY = "mtop.cainiao.pickup.identity.getIdentityMessage";
-    private static final String PREF = "taobao";
-    private static final String K_CODE = "id_code";
-    private static final String K_PHONE = "id_phone";
-    private static final String K_AT = "id_at";
+    static final String PREF = "taobao";
+    static final String K_CODE = "id_code";
+    static final String K_PHONE = "id_phone";
+    static final String K_AT = "id_at";
     /** 与 PickupActivity.CACHE_TTL_MS 保持一致 */
     static final long TTL_MS = 170_000L;
 
@@ -38,7 +38,7 @@ public final class Prefetch {
             try {
                 SharedPreferences sp = app.getSharedPreferences(PREF, Context.MODE_PRIVATE);
                 if (System.currentTimeMillis() - sp.getLong(K_AT, 0L) < TTL_MS) { outcome = "cache-hit"; return; }
-                String raw = new SessionStore(app).token();
+                String raw = new SessionStore(app, SessionStore.SLOT_TAOBAO).token();
                 if (raw == null || raw.isEmpty()) { outcome = "no-login"; return; }
                 TaobaoCookie jar = TaobaoCookie.parse(raw);
                 if (jar == null || !jar.authenticated()) { outcome = "no-login"; return; }

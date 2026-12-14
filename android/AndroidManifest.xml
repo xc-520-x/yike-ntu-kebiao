@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="cn.ntu.kebiao"
-    android:versionCode="118"
-    android:versionName="2.0.79">
+    android:versionCode="169"
+    android:versionName="2.1.41">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
     <!-- 主界面页面来自 APK 内 assets；教务导入需要联网登录学校系统 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 2.1.37：荣耀的 iAware 会把划掉的 App force-stop，而 force-stop 会让系统
+         自动关闭无障碍服务。申请电池优化白名单，降低被清理的概率。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 2.0.73 起不再申请 WRITE_SECURE_SETTINGS（签名级权限，应用商店一律驳回）。
          无障碍开关由用户在系统设置里手动开启，App 只负责检测状态并引导。 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -55,10 +58,28 @@
         </activity>
 
         <activity
+            android:name=".CardSniff"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".ProbeActivity"
+            android:exported="true"
+            android:label="openid 抓取"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".ImportActivity"
             android:exported="false"
             android:label="教务导入"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".JwActivity"
+            android:exported="false"
+            android:label="教务数据"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize" />
 
         <activity

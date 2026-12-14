@@ -30,7 +30,8 @@ import javax.net.ssl.HttpsURLConnection;
  * 本类不接触、不存储任何密码。
  */
 public final class PowerApi {
-    static final String HOST = "https://pay.ntu.edu.cn";
+    public static final String HOST = "https://pay.ntu.edu.cn";
+    static final String AUTH_HOST = "authserver.ntu.edu.cn";
     static final String PAGE = HOST + "/elecdetails5118E017";
     static final String FACTORY = "E017";
     static final String SIGN = "qixiu";
@@ -50,6 +51,118 @@ public final class PowerApi {
     public static boolean loggedIn() {
         String c = cookie();
         return !c.isEmpty() && (c.contains("JSESSIONID") || c.contains("SESSION"));
+    }
+
+    /* ───────────────────────── 2.1.37 会话持久化 ─────────────────────────
+     *
+     * 以前的问题：PowerLoginActivity 登录成功后只把 Cookie 留在内存里，从没 flush()。
+     * 进程一被划掉，CookieManager 内存态就没了 —— 于是每次都要重新输学号密码。
+     * 教务那边早就用 SecureStore 存快照，所以它冷启动能自动登录，缴费平台不能。
+     * 现在两边一样：登录成功立刻落一份 AES 快照，冷启动先写回 CookieManager。
+     */
+
+    /** 把当前会话写进加密快照（登录成功后调用） */
+    public static void saveCookie(android.content.Context c) {
+        try {
+            String ck = cookie();
+            if (ck.isEmpty()) return;
+            CookieManager.getInstance().flush();
+            SecureStore.savePowerCookie(c, ck);
+        } catch (Throwable ignored) { }
+    }
+
+    /** 冷启动把快照写回 CookieManager；返回是否拿到了登录态 */
+    public static boolean restoreCookie(android.content.Context c) {
+        try {
+            String saved = SecureStore.powerCookie(c);
+            if (saved == null || saved.isEmpty()) return false;
+            CookieManager cm = CookieManager.getInstance();
+            cm.setAcceptCookie(true);
+            for (String kv : saved.split(";")) {
+                String s = kv.trim();
+                if (s.indexOf('=') <= 0) continue;
+                cm.setCookie(HOST + "/", s + "; Path=/");
+            }
+            cm.flush();
+            return loggedIn();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 只清缴费平台自己的 Cookie —— 以前 removeAllCookies 会把教务的 CASTGC 一起清掉 */
+    public static void clearCookie() {
+        try {
+            CookieManager cm = CookieManager.getInstance();
+            String cur = cm.getCookie(HOST);
+            if (cur != null) {
+                for (String kv : cur.split(";")) {
+                    String s = kv.trim();
+                    int eq = s.indexOf('=');
+                    if (eq <= 0) continue;
+                    cm.setCookie(HOST + "/", s.substring(0, eq) + "=; Max-Age=0; Path=/");
+                }
+            }
+            cm.flush();
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * 借教务的 SSO 会话直接进缴费平台。
+     *
+     * <p>两边走的是同一个 authserver.ntu.edu.cn：教务登录成功后留下的 CASTGC 还没过期，
+     * 拿它去打 pay.ntu.edu.cn 的 signAuthentication 就能直接拿到缴费平台的会话，
+     * 不需要密码、不需要滑块、不需要短信。
+     */
+    public static boolean ssoFromJw(android.content.Context c) {
+        try {
+            String all = SecureStore.jwCookie(c);
+            if (all == null || all.isEmpty()) return false;
+            String[] parts = all.split(";;", -1);
+            if (parts.length < 2) return false;
+            String auth = parts[1].trim();
+            if (auth.isEmpty()) return false;
+            CookieManager cm = CookieManager.getInstance();
+            cm.setAcceptCookie(true);
+            for (String kv : auth.split(";")) {
+                String s = kv.trim();
+                if (s.indexOf('=') <= 0) continue;
+                cm.setCookie("https://" + AUTH_HOST + "/", s + "; Path=/");
+            }
+            cm.flush();
+            // 跟着重定向走到底：CAS 会一路 302 到 openUserPayProList，途中下发缴费平台会话
+            HttpsURLConnection con = (HttpsURLConnection) new URL(
+                    HOST + "/signAuthentication?url=openUserPayProList").openConnection();
+            try {
+                con.setInstanceFollowRedirects(true);
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(20000);
+                con.setRequestProperty("Cookie", cm.getCookie("https://" + AUTH_HOST));
+                con.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Chrome/120.0.0.0 Mobile Safari/537.36");
+                con.getResponseCode();
+                java.io.InputStream in = con.getInputStream();
+                if (in != null) in.close();
+            } finally {
+                con.disconnect();
+            }
+            cm.flush();
+            if (loggedIn()) {
+                saveCookie(c);
+                return true;
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 统一入口：内存有就用内存，没有就还原快照，再不行借教务 SSO */
+    public static boolean ensureSession(android.content.Context c) {
+        if (loggedIn()) return true;
+        if (restoreCookie(c)) return true;
+        return ssoFromJw(c);
     }
 
     /** POST 表单，返回响应文本；失败抛异常由调用方翻成人话 */

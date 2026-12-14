@@ -50,11 +50,26 @@ public class MainActivity extends Activity {
     private static final int REQ_JW = 1002;
     private static final int REQ_POWER_LOGIN = 1003;
     private static final int REQ_RECHARGE = 1004;
+    private static final int REQ_JW_DATA = 1005;
     /** 缴费平台登录请求 id（回到页面时带上，避免旧回调串台） */
     private int pendingPowerLoginId = 0;
     /** 最近一次发起登录的 requestId：MainActivity 被重建后靠它把结果补回页面 */
     private static int lastPowerLoginId = 0;
     private int pendingRechargeId = 0;
+    private int pendingJwId = 0;
+    private String pendingJwKind = "";
+    private String pendingJwParams = null;
+    private long jwLoginAt = 0;
+    private android.content.BroadcastReceiver cardReadRx;
+    private volatile boolean ecardRefreshing;
+    private long ecardRefreshAt;
+    private final android.os.Handler ecardTick = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable ecardLoop = new Runnable() {
+        @Override public void run() {
+            ecardRefresh(false);
+            ecardTick.postDelayed(this, 8 * 60 * 1000L);
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -253,9 +268,31 @@ public class MainActivity extends Activity {
             } catch (Throwable t) { return false; }
         }
 
+        /**
+         * 校园生活 token 的体检：只回长度和「像不像淘宝 Cookie」，绝不回 token 本身。
+         * 用来分辨「本地有串东西」和「这串东西真的是胖乖 token」——两者都会让本地判成已登录。
+         */
+        @android.webkit.JavascriptInterface
+        public String lifeTokenState() {
+            try {
+                return new cn.ntu.kebiao.life.SessionStore(MainActivity.this).debugState();
+            } catch (Throwable e) { return "err:" + e.getClass().getSimpleName(); }
+        }
+
         @android.webkit.JavascriptInterface
         public void openLife() {
             openLife("");
+        }
+
+        /** 自检入口：直接打开「请添加洗护用品」弹窗（假数据），用来核对排版，不参与下单。 */
+        @android.webkit.JavascriptInterface
+        public void openLifeDemoAttach() {
+            try {
+                android.content.Intent i = new android.content.Intent(
+                    MainActivity.this, cn.ntu.kebiao.life.LifeActivity.class);
+                i.putExtra("demoAttach", true);
+                startActivity(i);
+            } catch (Throwable ignored) {}
         }
 
         /**
@@ -311,7 +348,11 @@ public class MainActivity extends Activity {
         /** 缴费平台是否已登录（页面级 Cookie 判定） */
         @android.webkit.JavascriptInterface
         public boolean powerLoggedIn() {
-            try { return cn.ntu.kebiao.life.PowerApi.loggedIn(); } catch (Throwable t) { return false; }
+            try {
+                // 2.1.37：内存里没有就先从加密快照还原（不联网，桥接线程也安全）
+                if (cn.ntu.kebiao.life.PowerApi.loggedIn()) return true;
+                return cn.ntu.kebiao.life.PowerApi.restoreCookie(MainActivity.this);
+            } catch (Throwable t) { return false; }
         }
 
         /** 拉楼栋或房间列表：kind = "building" | "room" */
@@ -363,7 +404,9 @@ public class MainActivity extends Activity {
         @android.webkit.JavascriptInterface
         public String powerFetch(int school, int building, int room) {
             try {
-                if (!cn.ntu.kebiao.life.PowerApi.loggedIn()) {
+                // 2.1.37：内存没会话就还原快照，再不行借教务的 SSO 会话直接进缴费平台
+                // （这段在后台线程跑，允许联网）
+                if (!cn.ntu.kebiao.life.PowerApi.ensureSession(MainActivity.this)) {
                     org.json.JSONObject need = new org.json.JSONObject();
                     need.put("ok", false);
                     need.put("error", "NO_LOGIN");
@@ -423,6 +466,48 @@ public class MainActivity extends Activity {
                     emitRecharge(false, "打不开充值页");
                 }
             });
+        }
+
+        /**
+         * 读教务数据：kind = "grades" | "exams" | "rooms"，params 是 JSON 串。
+         * 会话还活着就直接取数（不弹登录），死了才由壳里走一次统一身份认证。
+         * 结果异步回 onJwData(requestId, kind, ok, payload)。
+         */
+        /**
+         * 2.0.85：教务取数队列。
+         *
+         * 为什么必须串行：每个 kind 都开一个 JwActivity，各自建 WebView，而
+         * CookieManager 是全进程共享的。上一个还在「探活→清 Cookie→登录」时，
+         * 下一个并发跑进去就把刚建好的 tJSESSIONID 删掉了 —— 结果每个 kind
+         * 都重新登一次，正是老板看到的「四项各登一次」。
+         * 这里排队：前一个 startActivityForResult 回来了才发下一个。
+         */
+
+        @android.webkit.JavascriptInterface
+        public void jwFetch(final String kind, final String params, final int requestId) {
+            final String k = kind == null ? "grades" : kind;
+            final String p = params == null ? "{}" : params;
+            jwUi.post(() -> jwEnqueue(k, p, requestId));
+        }
+
+        /** 放弃内存缓存后重取（前端「重新登录」按钮） */
+        @android.webkit.JavascriptInterface
+        public void jwReset() {
+            jwUi.post(() -> {
+                cn.ntu.kebiao.life.JwSession.get(MainActivity.this).invalidate();
+                postJs("window.__KB_APP__ && window.__KB_APP__.onJwReset && window.__KB_APP__.onJwReset()");
+            });
+        }
+
+
+
+        /** 教务会话是否还活着（不发起取数，只判 Cookie） */
+        @android.webkit.JavascriptInterface
+        public boolean jwLoggedIn() {
+            try {
+                String c = android.webkit.CookieManager.getInstance().getCookie("https://tdjw.ntu.edu.cn");
+                return c != null && c.contains("JSESSIONID");
+            } catch (Throwable t) { return false; }
         }
 
         /** 状态栏/导航栏跟随页面主题：bg = #RRGGBB，lightIcons = 图标用深色画 */
@@ -550,6 +635,59 @@ public class MainActivity extends Activity {
             try { cn.ntu.kebiao.life.Prefetch.identity(MainActivity.this); } catch (Throwable ignored) { }
         }
 
+        /** 快递页数据：身份码 + 待取包裹，一次打包回前端（工作线程，结果回调 onPickupData） */
+        @android.webkit.JavascriptInterface
+        public void pickupData(final int requestId) {
+            final android.content.Context ctx = getApplicationContext();
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    final String json = cn.ntu.kebiao.life.PickupApi.fetch(ctx);
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                if (web != null)
+                                    web.evaluateJavascript("window.onPickupData&&window.onPickupData("
+                                        + requestId + "," + org.json.JSONObject.quote(json) + ")", null);
+                            } catch (Throwable ignored) { }
+                        }
+                    });
+                }
+            }, "pickup-data").start();
+        }
+
+        /** 身份码条形码：返回 data:image/png;base64,…（工作线程，结果回调 onPickupBarcode） */
+        @android.webkit.JavascriptInterface
+        public void pickupBarcode(final String content, final int width, final int height, final int requestId) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    final String url = cn.ntu.kebiao.life.PickupApi.barcodeDataUrl(content, width, height);
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                if (web != null)
+                                    web.evaluateJavascript("window.onPickupBarcode&&window.onPickupBarcode("
+                                        + requestId + "," + org.json.JSONObject.quote(url) + ")", null);
+                            } catch (Throwable ignored) { }
+                        }
+                    });
+                }
+            }, "pickup-barcode").start();
+        }
+
+        /** 淘宝登录（跳原生登录页，登录完回来自动刷新快递页） */
+        @android.webkit.JavascriptInterface
+        public void pickupLogin() { openPickup(); }
+
+        /** 换号：清掉淘宝槽的旧 Cookie，再进登录页 —— 别的登录态（校园生活）一点不动 */
+        @android.webkit.JavascriptInterface
+        public void pickupSwitch() {
+            try {
+                cn.ntu.kebiao.life.SessionStore.clear(getApplicationContext(),
+                    cn.ntu.kebiao.life.SessionStore.SLOT_TAOBAO);
+            } catch (Throwable ignored) { }
+            openPickup();
+        }
+
         /** 校园卡余额：无障碍服务读到的值（不联网、不 root） */
         @android.webkit.JavascriptInterface
         public String cardAuto() {
@@ -575,8 +713,13 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return "{\"ok\":false,\"enabled\":false}"; }
         }
 
-        /** 无障碍服务开没开：设置里写着 + 服务自己最近 10 分钟内活过，两个都算 */
+        /** 校园卡接口那条通道的余额（绑过卡才有值） */
         @android.webkit.JavascriptInterface
+        public String ecardInfo() {
+            return cn.ntu.kebiao.life.EcardPublic.infoJson(MainActivity.this);
+        }
+
+        /** 无障碍服务开没开：设置里写着 + 服务自己最近 10 分钟内活过，两个都算 */        @android.webkit.JavascriptInterface
         public boolean cardServiceEnabled() {
             try {
                 String on = android.provider.Settings.Secure.getString(getContentResolver(),
@@ -603,6 +746,98 @@ public class MainActivity extends Activity {
                     startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 } catch (Exception ignored) { }
             });
+        }
+
+        /**
+         * 一键重开无障碍（2.1.28）。
+         *
+         * 覆盖安装后 Android 13+ 会把侧载应用的无障碍授权清掉，用户只会觉得「余额不更新」。
+         * 这条通道做两件事：① 把本服务补进 enabled_accessibility_services（Android 8.x 直接生效）；
+         * ② 无论写没写进去，都跳到无障碍设置页，让用户在那里点一下开关确认 ——
+         * Android 9+ 对非系统应用禁止静默开启，跳转是必经一步，但用户不用自己找入口。
+         */
+        @android.webkit.JavascriptInterface
+        public String powerSessionProbe() {
+            // 自检：会话快照能不能存下去、再读回来。用临时 Cookie 走一遍，跑完把真会话写回去。
+            org.json.JSONObject o = new org.json.JSONObject();
+            String backup = "";
+            try {
+                backup = cn.ntu.kebiao.life.SecureStore.powerCookie(MainActivity.this);
+                android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+                String marker = "SESSION=probe-" + System.currentTimeMillis();
+                cm.setCookie(cn.ntu.kebiao.life.PowerApi.HOST + "/", marker + "; Path=/");
+                cn.ntu.kebiao.life.PowerApi.saveCookie(MainActivity.this);
+                String saved = cn.ntu.kebiao.life.SecureStore.powerCookie(MainActivity.this);
+                o.put("savedHasMarker", saved.contains("SESSION=probe-"));
+                cn.ntu.kebiao.life.PowerApi.clearCookie();
+                o.put("afterClearLen", cn.ntu.kebiao.life.PowerApi.cookie().length());
+                o.put("restored", cn.ntu.kebiao.life.PowerApi.restoreCookie(MainActivity.this));
+                o.put("afterRestoreLen", cn.ntu.kebiao.life.PowerApi.cookie().length());
+                o.put("ok", true);
+            } catch (Throwable t) {
+                try { o.put("ok", false); o.put("error", String.valueOf(t)); } catch (Throwable ignored) { }
+            } finally {
+                try {
+                    if (backup.isEmpty()) {
+                        cn.ntu.kebiao.life.PowerApi.clearCookie();
+                        cn.ntu.kebiao.life.SecureStore.savePowerCookie(MainActivity.this, "");
+                    } else {
+                        cn.ntu.kebiao.life.SecureStore.savePowerCookie(MainActivity.this, backup);
+                    }
+                } catch (Throwable ignored) { }
+            }
+            return o.toString();
+        }
+
+        @android.webkit.JavascriptInterface
+        public String enableCardService() {
+            boolean written = false;
+            try {
+                String me = getPackageName() + "/cn.ntu.kebiao.life.CardBalanceService";
+                String cur = android.provider.Settings.Secure.getString(getContentResolver(),
+                        android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                if (cur == null) cur = "";
+                java.util.Locale L = java.util.Locale.ROOT;
+                if (!cur.toLowerCase(L).contains(me.toLowerCase(L))) {
+                    written = android.provider.Settings.Secure.putString(getContentResolver(),
+                            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                            cur.isEmpty() ? me : cur + ":" + me);
+                    android.provider.Settings.Secure.putInt(getContentResolver(),
+                            android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+                }
+            } catch (Throwable e) {
+                // 写入被拒（Android 9+ 的常态），下面照样跳设置页
+                dbgA11y("enable failed " + e.getClass().getSimpleName());
+            }
+            final boolean w = written;
+            runOnUiThread(() -> {
+                // 2.1.37：直接落到「医刻 · 校园卡余额」这一项，不用在几百个服务里翻
+                boolean jumped = false;
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        // 常量名没进 SDK 常量表，用字面量（AOSP Settings 里就是这个 action）
+                        Intent i = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS");
+                        i.putExtra("android.intent.extra.COMPONENT_NAME",
+                                new android.content.ComponentName(MainActivity.this,
+                                        cn.ntu.kebiao.life.CardBalanceService.class).flattenToString());
+                        startActivity(i);
+                        jumped = true;
+                    }
+                } catch (Throwable ignored) { }
+                if (!jumped) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    } catch (Exception ignored) { }
+                }
+                android.widget.Toast.makeText(MainActivity.this,
+                        w ? "已开启，正在跳转确认…" : "打开「医刻 · 校园卡余额」的开关即可",
+                        android.widget.Toast.LENGTH_LONG).show();
+            });
+            return w ? "{\"written\":true}" : "{\"written\":false}";
+        }
+
+        private void dbgA11y(String s) {
+            try { android.util.Log.i("YiKeA11y", s); } catch (Throwable ignored) { }
         }
 
         /** 打开今日校园（用户在里面看一次校园卡，余额就会被读到） */
@@ -649,6 +884,11 @@ public class MainActivity extends Activity {
                     .putInt(cn.ntu.kebiao.life.CardBalanceService.KEY_SCAN_TASK, 2)
                     .putLong(cn.ntu.kebiao.life.CardBalanceService.KEY_SCAN_DEADLINE,
                         System.currentTimeMillis() + 25000L)
+                    // 2.1.36：这次读余额的任务牌。服务只有拿着这张牌才读，
+                    // 用户自己翻今日校园不会被记录，读完自动把医刻拉回前台。
+                    .putInt(cn.ntu.kebiao.life.CardBalanceService.KEY_READ_TASK, 1)
+                    .putLong(cn.ntu.kebiao.life.CardBalanceService.KEY_READ_DEADLINE,
+                        System.currentTimeMillis() + 60000L)
                     .apply();
             } catch (Throwable ignored) { }
             openCpdaily();
@@ -770,6 +1010,66 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    // ── 2.1.9 教务取数：交给常驻的 JwSession ──────────────────
+    // 以前每个 kind 都开一个 JwActivity、各自建 WebView，而 CookieManager 全进程共享，
+    // 并发跑就互相把刚建好的 tJSESSIONID 删掉 —— 「四项各登一次」的真因。
+    // 现在进程里只有一份 WebView 会话，登录一次用到底；只有被滑块/验证码挡住时才拉起
+    // JwActivity 让人自己登一次，登完会话照样归 JwSession 所有。
+    private final android.os.Handler jwUi = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final long JW_STALL_MS = 45000L;
+
+    /** 只在主线程调用 */
+    private void jwEnqueue(final String kind, final String params, final int requestId) {
+        try {
+            cn.ntu.kebiao.life.JwSession.get(this).fetch(kind, params, false,
+                    (ok, payload) -> {
+                        // 会话没了：不把 NEED_LOGIN 当错误文案甩给用户，直接弹学校登录页
+                        if (!ok && payload != null && payload.startsWith("NEED_LOGIN")) {
+                            // 一次请求最多弹一次登录页：登完还是没会话就报错，不许来回弹
+                            long now = System.currentTimeMillis();
+                            if (now - jwLoginAt < 20000L) {
+                                postJs("window.__KB_APP__ && window.__KB_APP__.onJwData("
+                                        + requestId + "," + quote(kind) + ",false,"
+                                        + quote("登录没完成，请再试一次") + ")");
+                                return;
+                            }
+                            jwLoginAt = now;
+                            jwAskLogin(kind, params, requestId);
+                            return;
+                        }
+                        postJs("window.__KB_APP__ && window.__KB_APP__.onJwData("
+                                + requestId + "," + quote(kind) + "," + ok + "," + quote(payload) + ")");
+                    });
+        } catch (Throwable e) {
+            postJs("window.__KB_APP__ && window.__KB_APP__.onJwData(" + requestId + ","
+                    + quote(kind) + ",false," + quote("教务模块未就绪") + ")");
+        }
+    }
+
+    /** 拉起一次可见登录页；登完把同一次请求重新发一遍 */
+    private void jwAskLogin(final String kind, final String params, final int requestId) {
+        runOnUiThread(() -> {
+            try {
+                pendingJwId = requestId;
+                pendingJwKind = kind;
+                pendingJwParams = params;
+                startActivityForResult(new Intent(MainActivity.this, JwActivity.class)
+                        .putExtra(JwActivity.EXTRA_KIND, kind)
+                        .putExtra(JwActivity.EXTRA_PARAMS, params), REQ_JW_DATA);
+            } catch (Throwable t) {
+                pendingJwId = 0;
+                pendingJwKind = null;
+                pendingJwParams = null;
+                postJs("window.__KB_APP__ && window.__KB_APP__.onJwData(" + requestId + ","
+                        + quote(kind) + ",false," + quote("登录页打不开") + ")");
+            }
+        });
+    }
+
+    private void dbgJw(String s) {
+        android.util.Log.d("YiKe-Jw", s);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQ_SCAN) {
@@ -805,6 +1105,26 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (requestCode == REQ_JW_DATA) {
+            final int id = pendingJwId;
+            final String k = pendingJwKind;
+            final String p = pendingJwParams;
+            pendingJwId = 0;
+            pendingJwKind = null;
+            pendingJwParams = null;
+            boolean ok = resultCode == RESULT_OK && data != null
+                    && data.getBooleanExtra(JwActivity.EXTRA_OK, false);
+            if (ok) {
+                // 登录页只负责把会话建好；取数照旧回 JwSession，走同一条队列
+                if (k != null && !k.isEmpty()) jwEnqueue(k, p, id == 0 ? 1 : id);
+                return;
+            }
+            if (id != 0) {
+                postJs("window.__KB_APP__ && window.__KB_APP__.onJwData(" + id + ","
+                        + quote(k) + ",false," + quote("已取消登录") + ")");
+            }
+            return;
+        }
         if (requestCode == REQ_POWER_LOGIN) {
             // 正常路径：登录壳 finish() 后回到这里。先清掉 2.0.56 的兜底标记，
             // 否则紧接着的 onResume 会把同一次登录再补一遍（页面收到重复回调）
@@ -824,9 +1144,32 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
     }
 
+    /**
+     * 校园卡余额自动刷新：绑过卡就直接打接口，8 分钟一次，不用人去点、
+     * 也不用把今日校园拉到前台。没绑卡时静默返回，仍由无障碍读数兜底。
+     */
+    private void ecardRefresh(boolean force) {
+        long now = System.currentTimeMillis();
+        if (ecardRefreshing) return;
+        if (!force && now - ecardRefreshAt < 8 * 60 * 1000L) return;
+        ecardRefreshAt = now;
+        ecardRefreshing = true;
+        final MainActivity me = this;
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = cn.ntu.kebiao.life.EcardPublic.refreshQuietly(me); } catch (Throwable ignored) { }
+            ecardRefreshing = false;
+            if (ok) runOnUiThread(() -> postJs(
+                    "window.__KB_APP__ && window.__KB_APP__.renderAssets && window.__KB_APP__.renderAssets()"));
+        }, "ecard-auto").start();
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
+        ecardTick.removeCallbacks(ecardLoop);
+        try { if (cardReadRx != null) unregisterReceiver(cardReadRx); } catch (Throwable ignored) { }
+        cardReadRx = null;
         // 自己退到后台 = 生活页跟着走；下次点进来是冷启动，才能干净地直接落到指定 tab
         if (isFinishing()) lifeWarm = false;
     }
@@ -838,6 +1181,44 @@ public class MainActivity extends Activity {
         // 正常情况下 onActivityResult 已经把它消费掉，这里就走空；只有在
         // MainActivity 被系统重建、onActivityResult 丢失时才会真的触发（2.0.56）
         drainPowerPending();
+        // 2.1.37：只申请一次「忽略电池优化」。
+        // 荣耀的 iAware 把划掉的 App 直接 force-stop（实测 lastStoppedCaller=android, iAwareStopped=true），
+        // 而 Android 的安全设计是「force-stop 就关闭该 App 的无障碍服务」—— 这一步 App 自己改不了，
+        // 只能降低被清理的概率，再把重新开启做成一次点击。
+        try {
+            if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("battAsked", false)) {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                    getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("battAsked", true).apply();
+                    Intent b = new Intent(
+                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    b.setData(android.net.Uri.parse("package:" + getPackageName()));
+                    startActivity(b);
+                }
+            }
+        } catch (Throwable ignored) { }
+        // 2.1.37：冷启动先把缴费平台的会话快照写回 CookieManager（后台线程，别挡首屏）
+        new Thread(() -> {
+            try { cn.ntu.kebiao.life.PowerApi.restoreCookie(getApplicationContext()); }
+            catch (Throwable ignored) { }
+        }, "power-restore").start();
+        // 2.1.29：无障碍读到新余额时推一条广播过来，首页立刻刷，不用等重新进 App
+        try {
+            if (cardReadRx == null) {
+                cardReadRx = new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(android.content.Context c, Intent i) {
+                        postJs("window.__KB_APP__ && window.__KB_APP__.renderAssets && window.__KB_APP__.renderAssets()");
+                    }
+                };
+                registerReceiver(cardReadRx,
+                        new android.content.IntentFilter(cn.ntu.kebiao.life.CardBalanceService.ACTION_CARD_READ),
+                        android.content.Context.RECEIVER_NOT_EXPORTED);
+            }
+        } catch (Throwable ignored) { }
+        // 校园卡余额：进来先静默拉一次，之后前台每 8 分钟一次
+        ecardRefresh(false);
+        ecardTick.removeCallbacks(ecardLoop);
+        ecardTick.postDelayed(ecardLoop, 8 * 60 * 1000L);
         // 从「校园服务」容器返回时，让首页重新读一次余额/洗衣缓存
         if (web != null) {
             web.post(new Runnable() {

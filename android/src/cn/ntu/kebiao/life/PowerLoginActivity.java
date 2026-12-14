@@ -415,8 +415,10 @@ public class PowerLoginActivity extends Activity {
         ui.removeCallbacks(timeout);
         ui.postDelayed(timeout, TIMEOUT_MS);
         try {
-            CookieManager.getInstance().removeAllCookies(null);
-            CookieManager.getInstance().flush();
+            // 2.1.37：只清缴费平台自己的 Cookie。
+            // 以前是 removeAllCookies(null)，把教务的 CASTGC 一起清掉 —— 于是「登一次缴费平台」
+            // 等于「把教务也踢下线」，两个系统互相拆台。
+            PowerApi.clearCookie();
         } catch (Throwable ignored) { }
         web.loadUrl(SSO);
     }
@@ -452,6 +454,8 @@ public class PowerLoginActivity extends Activity {
                 if (!g) { say("登录没成功：" + w); return; }
                 String user = etUser.getText().toString().trim();
                 SecureStore.save(this, user, cbRemember.isChecked() ? etPass.getText().toString() : "");
+                // 2.1.37：把会话落盘，划掉进程也不用重新登录
+                PowerApi.saveCookie(getApplicationContext());
                 // 落一份「待回传结果」：MainActivity 万一在回来的路上被系统重建，
                 // onActivityResult 会丢，由它的 onResume 读这个标记把结果补回来（2.0.56）
                 try {

@@ -43,6 +43,63 @@ public final class EcardPublic {
         return new Intent(ctx, EcardActivity.class);
     }
 
+    private static volatile boolean lastOk;
+
+    /** 上一次静默刷新的结果，给调试页显示用 */
+    public static boolean lastRefreshOk() { return lastOk; }
+
+    /** 抓到 openid 后一次做完：存进保险箱 → 查一次余额 */
+    public static boolean bindAndRefresh(Context ctx, String openid) {
+        try {
+            EcardStore s = new EcardStore(ctx);
+            s.setOpenid(openid);
+            s.setBound(true);
+        } catch (Throwable ignored) { }
+        boolean ok = refreshQuietly(ctx);
+        lastOk = ok;
+        return ok;
+    }
+
+    /**
+     * 后台静默刷新余额：不弹界面、不开今日校园，直接打 /home/queryUserMessage。
+     * 阻塞调用，必须在子线程里跑。返回 true 表示拿到了新余额。
+     */
+    public static boolean refreshQuietly(Context ctx) {
+        try {
+            EcardStore s = new EcardStore(ctx);
+            if (!s.bound()) return false;
+            JSONObject r = EcardApi.queryUserMessage(s.openid(), s.cookie());
+            String cookie = r.optString("_cookie", "");
+            if (cookie != null && !cookie.isEmpty()) s.setCookie(cookie);
+            double bal = EcardApi.findBalance(r);
+            if (Double.isNaN(bal)) return false;
+            s.saveBalance(bal);
+            s.saveProfile(deep(r, "username", "name", "custname"),
+                    deep(r, "idserial", "cardno", "cardnum"),
+                    deep(r, "accstatus", "status"));
+            // 首页卡片读的是无障碍那条 prefs，这里写一份同格式的，卡片就活了
+            CardBalanceService.saveExternalValue(ctx,
+                    String.format(java.util.Locale.US, "%.2f", bal), "校园卡接口");
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static String deep(JSONObject o, String... keys) {
+        if (o == null) return "";
+        for (String k : keys) {
+            String v = o.optString(k, "");
+            if (v != null && !v.isEmpty() && !"null".equals(v)) return v;
+        }
+        JSONObject d = o.optJSONObject("resultData");
+        if (d != null) for (String k : keys) {
+            String v = d.optString(k, "");
+            if (v != null && !v.isEmpty() && !"null".equals(v)) return v;
+        }
+        return "";
+    }
+
     /** 直接进扫码付款 */
     public static Intent intentScan(Context ctx) {
         Intent i = new Intent(ctx, EcardActivity.class);

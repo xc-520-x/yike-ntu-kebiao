@@ -139,7 +139,7 @@ if ($bakFiles.Count -gt 0) {
     Step ("   跳过 {0} 个 .bak 备份，省下 {1:N0} 字节" -f $bakFiles.Count, $bakBytes)
 }
 # android/assets 下的额外资源（jw-*.js / compat-profile.json）拷到 assets 根
-foreach ($extra in @('jw-auto.js', 'jw-ntu.js', 'jw-observe.js', 'compat-profile.json')) {
+foreach ($extra in @('jw-auto.js', 'jw-ntu.js', 'jw-observe.js', 'jw-data.js', 'compat-profile.json')) {
     $s = Join-Path $assetsDir $extra
     if (Test-Path -LiteralPath $s) { Copy-Item -LiteralPath $s -Destination $assetsStage -Force }
 }

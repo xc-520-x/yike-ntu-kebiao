@@ -30,6 +30,25 @@
 @keyframes fade-soft{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .empty{color:var(--muted);font-size:13px}
 
+/* ══ 教务三页页眉：返回 + 标题 + 右侧刷新（2.1.9 起不再是「我的」的子页） ══ */
+.jw-head{
+  display:flex;align-items:center;gap:6px;
+  padding:22px var(--pad-page) 12px;
+}
+.jw-head h2{
+  font-size:30px;line-height:1.14;font-weight:800;letter-spacing:-.8px;
+  display:flex;align-items:baseline;gap:10px;margin:0;
+}
+.jw-head h2 span{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:0;}
+.jw-head .eyebrow{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 4px;opacity:.85;}
+.jw-back{
+  width:38px;height:38px;flex:0 0 38px;padding:0;border:0;border-radius:50%;
+  background:var(--fill-1);color:var(--fg);font-size:22px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+}
+.jw-back:active{background:var(--fill-2)}
+.jw-head .btn.ghost{font-size:13px;padding:7px 13px;border-radius:999px}
+
 /* ══ 大标题页眉（全部课程 / 导入 / 校园生活 / 我的 / 快递） ══════════ */
 .view:not(#homeView) .page-heading{padding:26px var(--pad-page) 14px}
 .view:not(#homeView) .page-heading h2{
@@ -465,3 +484,96 @@ html[data-theme-mode=light]{
 .consent-actions{display:flex;gap:12px}
 .consent-actions .btn{flex:1;min-height:48px;border-radius:var(--r-pill);font-size:15px;font-weight:650}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
+/* ── 教务：成绩 / 考试 / 空教室 ───────────────────────────── */
+.jw-ctrl{margin:0 var(--pad-page) 4px;display:flex;flex-direction:column;gap:12px}
+.jw-ctrl-row{display:flex;align-items:center;gap:10px}
+.jw-ctrl-row>label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;color:var(--muted);flex:1 1 0;min-width:0}
+.jw-ctrl-label{font-size:12px;font-weight:650;color:var(--muted);flex:0 0 34px}
+.jw-ctrl select,.jw-ctrl input{flex:1 1 auto;min-width:0;min-height:40px;padding:0 12px;border:0;border-radius:var(--r-sm);background:var(--fill-1);color:var(--text);font-size:14px;font-weight:600;appearance:none}
+.jw-ctrl input[type=number]{text-align:center;font-variant-numeric:tabular-nums}
+.jw-ctrl .chips{margin:0;flex:1 1 auto}
+.jw-ctrl .chip{min-width:38px;justify-content:center;padding:0 10px;height:36px;font-size:13px}
+
+/* 节次分组：上午 / 中午 / 晚上 */
+.pgroup-wrap{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px}
+.pgroup{display:flex;align-items:center;gap:8px}
+.pgroup-label{flex:0 0 42px;height:30px;padding:0;border:0;border-radius:var(--r-sm);background:var(--fill-1);color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.2px;transition:background .16s var(--ease),color .16s var(--ease)}
+.pgroup-label.on{background:rgba(46,160,110,.14);color:#2ea06e}
+.pgroup-label:active{transform:scale(.96)}
+.pgroup .chips{margin:0;flex:1 1 auto;gap:6px}
+.pgroup .chip{min-width:34px;height:30px;padding:0 8px;font-size:12.5px}
+.jw-ctrl .btn{margin-top:2px;min-height:46px;border-radius:var(--r-pill);font-size:15px;font-weight:650}
+
+.jw-body{padding:0 var(--pad-page) calc(110px + env(safe-area-inset-bottom))}
+.jw-card{margin-top:12px;padding:16px 18px;border-radius:var(--r-md);background:var(--card);box-shadow:var(--elev-1)}
+.jw-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.jw-card-head h3{margin:0;font-size:15.5px;font-weight:750;letter-spacing:-.2px;line-height:1.35}
+.jw-card-head span{font-size:12px;color:var(--muted);flex:0 0 auto;font-variant-numeric:tabular-nums}
+.jw-score{display:flex;align-items:baseline;gap:8px;margin-top:10px}
+.jw-score b{font-size:27px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1}
+.jw-score b.fail{color:var(--danger)}
+.jw-score em{font-style:normal;font-size:12px;color:var(--muted)}
+.jw-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.jw-tag{padding:3px 9px;border-radius:var(--r-pill);background:var(--fill-1);color:var(--muted);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.jw-tag.ok{background:rgba(46,160,110,.14);color:#2ea06e}
+.jw-tag.warn{background:rgba(224,150,60,.16);color:#c67d1e}
+.jw-empty{margin-top:28px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7}
+.jw-skel{margin-top:12px;height:92px;border-radius:var(--r-md);background:var(--fill-1);animation:jw-pulse 1.1s ease-in-out infinite}
+@keyframes jw-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.jw-room{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:13px 16px;border-radius:var(--r-md);background:var(--card);box-shadow:var(--elev-1)}
+.jw-room-main{min-width:0}
+.jw-room-main b{display:block;font-size:15px;font-weight:700;letter-spacing:-.2px}
+.jw-room-main span{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+.jw-room-seat{flex:0 0 auto;text-align:right;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.jw-room-seat b{display:block;font-size:17px;font-weight:750;color:var(--text)}
+
+/* ── 快递页（2.0.81）───────────────────────────────────────────────
+   进 Tab 直接显示身份码 + 待取包裹，不再只有一张说明卡。 */
+#expressView .page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.express-head-actions{display:flex;gap:8px;flex:0 0 auto}
+.express-refresh{flex:0 0 auto;min-height:32px;padding:6px 14px;font-size:13px;border-radius:999px}
+.express-status{font-size:12px;color:var(--muted);margin:8px var(--pad-page,16px) 12px}
+.express-code-card{
+  margin:0 var(--pad-page,16px) 16px;padding:18px 16px 14px;border-radius:20px;
+  background:#fff;color:#1a2535;
+  box-shadow:0 10px 24px rgba(24,40,70,.07);
+}
+.express-code-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.express-code-phone{font-size:24px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.express-verified{flex:0 0 auto;padding:5px 12px;border-radius:999px;background:#e7f7ee;color:#0f9d58;font-size:12px;font-weight:600}
+.express-code-bar{margin-top:14px;background:#fff;border-radius:12px;padding:6px 8px}
+.express-code-bar img{display:block;width:100%;height:auto;image-rendering:pixelated}
+.express-code{font-size:16px;font-weight:600;letter-spacing:.12em;color:#8c94a2;text-align:center;margin-top:10px;word-break:break-all;font-variant-numeric:tabular-nums}
+.express-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.express-act{min-height:40px;border:0;border-radius:12px;background:#f4f6fa;color:#1a2535;font-size:14px;font-weight:600}
+.express-sec{font-size:16px;font-weight:800;margin:0 var(--pad-page,16px) 10px}
+.express-zoom{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(10,16,26,.92);padding:24px}
+.express-zoom img{width:100%;max-width:520px;background:#fff;border-radius:14px;padding:10px}
+.express-zoom-code{color:#fff;font-size:15px;letter-spacing:.14em;word-break:break-all;text-align:center}
+.express-pkgs{margin:0 var(--pad-page,16px)}
+.express-count{font-size:12px;font-weight:600;color:var(--accent);margin-left:4px}
+.express-list{display:grid;gap:10px;margin:0 var(--pad-page,16px) 4px}
+.express-empty{padding:16px;border-radius:16px;background:#fff;box-shadow:0 10px 24px rgba(24,40,70,.07);font-size:13px;color:#8c94a2}
+#expressView .hint{margin:8px var(--pad-page,16px) 0}
+.express-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+.express-item-main{flex:1;min-width:0}
+.express-item-name{font-size:14px;font-weight:650;line-height:1.35;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.express-item-station{font-size:12px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.express-item-pick{flex:0 0 auto;text-align:right}
+.express-item-pick span{display:block;font-size:10px;color:var(--muted);letter-spacing:.1em}
+.express-item-pick strong{display:block;font-size:17px;font-weight:800;color:#0f9d58;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+/* 2.0.84 首页「教务与服务」九宫格 */
+.jw-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10dp;gap:10px;background:var(--card,#fff);border-radius:20px;padding:16px 10px 12px}
+.jw-grid-btn{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;background:none;border:0;padding:0}
+.jw-grid-ico{width:52px;height:52px;border-radius:17px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#2f6bff;background:#eaf1ff}
+.jw-grid-ico.g2{color:#e0623a;background:#ffece4}
+.jw-grid-ico.g3{color:#2f9557;background:#e6f6ec}
+.jw-grid-ico.g4{color:#8a5bff;background:#efe9ff}
+.jw-grid-ico.g5{color:#2f6bff;background:#eaf1ff}
+.jw-grid-ico.g6{color:#5b6472;background:#eef1f6}
+.jw-grid-t{font-size:12px;color:var(--ink,#1b2430)}
+.jw-grid-badge{position:absolute;top:-4px;right:6px;min-width:17px;height:17px;line-height:17px;border-radius:9px;background:#f04438;color:#fff;font-size:11px;text-align:center;padding:0 4px}
+.jw-grid-badge:empty{display:none}
+
+/* 2.1.41：开发者联系方式页脚 */
+.me-foot{margin:14px 4px 24px;font-size:12px;line-height:1.6;color:var(--muted,#8b93a1);text-align:center}

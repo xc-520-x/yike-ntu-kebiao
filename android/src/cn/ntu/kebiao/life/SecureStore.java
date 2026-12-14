@@ -24,7 +24,10 @@ public final class SecureStore {
     private static final String ALIAS = "yike.power.v1";
     private static final String KEY_USER = "power_user";
     private static final String KEY_PASS = "power_pass";
-
+    /** 教务会话 Cookie 快照：进程被杀也不丢，避免每次冷启动都要重登 */
+    private static final String KEY_JW = "jw_cookie";
+    /** 缴费平台会话 Cookie 快照：和教务一样落盘，冷启动不用重新输学号密码 */
+    private static final String KEY_POWER = "power_cookie";
     private SecureStore() { }
 
     private static SharedPreferences prefs(Context c) {
@@ -100,5 +103,32 @@ public final class SecureStore {
 
     public static void clear(Context c) {
         prefs(c).edit().remove(KEY_USER).remove(KEY_PASS).apply();
+    }
+
+    /** 教务会话 Cookie 快照（形如 name=value; name=value），没存过就是空串 */
+    public static String jwCookie(Context c) {
+        String v = prefs(c).getString(KEY_JW, "");
+        return v.isEmpty() ? "" : open(v);
+    }
+
+    /** 存一份 Cookie 快照；传空串等于删掉 */
+    public static void saveJwCookie(Context c, String cookie) {
+        SharedPreferences.Editor e = prefs(c).edit();
+        if (cookie == null || cookie.isEmpty()) e.remove(KEY_JW);
+        else e.putString(KEY_JW, seal(cookie));
+        e.apply();
+    }
+
+    /** 缴费平台（pay.ntu.edu.cn）会话 Cookie 快照 */
+    public static String powerCookie(Context c) {
+        String v = prefs(c).getString(KEY_POWER, "");
+        return v.isEmpty() ? "" : open(v);
+    }
+
+    public static void savePowerCookie(Context c, String cookie) {
+        SharedPreferences.Editor e = prefs(c).edit();
+        if (cookie == null || cookie.isEmpty()) e.remove(KEY_POWER);
+        else e.putString(KEY_POWER, seal(cookie));
+        e.apply();
     }
 }

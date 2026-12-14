@@ -60,6 +60,10 @@ public final class LifeActivity extends Activity {
             }            if(getIntent()!=null&&getIntent().getBooleanExtra("scanNow",false)){
                 getWindow().getDecorView().post(()->requireLogin(()->startActivityForResult(new Intent(this,ScannerActivity.class),10)));
             }
+            // UI 自检入口：只用于在没有真机设备码时看「请添加洗护用品」弹窗的排版，不参与下单
+            if(getIntent()!=null&&getIntent().getBooleanExtra("demoAttach",false)){
+                getWindow().getDecorView().post(this::showDemoAttach);
+            }
         }
         catch(Exception e){new AlertDialog.Builder(this).setTitle("无法启动").setMessage("应用配置不完整，请使用重新构建后的安装包。").setPositiveButton("关闭",(d,w)->finish()).setCancelable(false).show();}
     }
@@ -120,7 +124,17 @@ public final class LifeActivity extends Activity {
         if(busy)return;busy=true;final int origin=screen;status.setText("正在连接服务…");status.setVisibility(View.VISIBLE);
         api.post(path,form,headers,(response,error)->{
             if(isFinishing()||isDestroyed()||screen!=origin)return;busy=false;status.setVisibility(View.GONE);
-            if(error!=null){if("common/sms/sendCode".equals(path)||"user/reg".equals(path))loginError(path,error);else alert("未能完成",error);return;}
+            if(error!=null){
+                // 业务码 2 = 服务端说未登录。本地那串 token 已经作废，清掉再落登录页，
+                // 别让「我的」继续显示「已登录」而每个接口都报错。
+                if(response!=null&&response.optInt("code",Integer.MIN_VALUE)==2){
+                    try{session.clear();}catch(Throwable ignored){}
+                    showLogin();
+                    alert("需要重新登录","登录状态已失效，请重新登录一次。之后扫设备码、订单、付款都用这个登录态。");
+                    return;
+                }
+                if("common/sms/sendCode".equals(path)||"user/reg".equals(path))loginError(path,error);else alert("未能完成",error);return;
+            }
             try{success.accept(response);}catch(Exception e){alert("暂不兼容","服务返回了尚未适配的数据。这次操作未被标记为成功，请查看原应用确认状态。");}
         });
     }
@@ -136,6 +150,8 @@ public final class LifeActivity extends Activity {
         // 热启动：只发一次 List 请求 + 局部重建，比重新 create 整个 Activity 快得多
         if(intent!=null)openTab(intent.getStringExtra("tab"));
     }
+    /** 进入扫一扫 Tab 就直接起相机（对齐原应用：点扫一扫=全屏取景），只自动拉一次。 */
+    private boolean autoScan;
     private void requireLogin(Runnable action){
         if(logged())action.run();else new AlertDialog.Builder(this).setTitle("先登录，再使用设备").setMessage("使用你现有的胖乖生活账号登录。").setNegativeButton("稍后",null).setPositiveButton("去登录",(d,w)->showLogin()).show();
     }
@@ -146,6 +162,11 @@ public final class LifeActivity extends Activity {
         TextView hint=text("对准机身上的设备二维码",13,0xffd0eee3,false);hint.setGravity(Gravity.CENTER);hero.addView(hint);gap(hero,12);
         Button scan=button(hero,"打开相机",false,v->requireLogin(()->startActivityForResult(new Intent(this,ScannerActivity.class),10)));
         scan.setBackground(box(Color.WHITE,14));
+        if(logged()&&!autoScan){
+            autoScan=true;
+            // post 一帧再起，避免 Activity 还没 attach 就 startActivityForResult
+            hero.post(()->{if(!isFinishing()&&!isDestroyed())startActivityForResult(new Intent(this,ScannerActivity.class),10);});
+        }
         // 2.0.75：菜鸟身份码从校园生活页撤掉（底部「快递」Tab 才是它的入口，
         // 这里再放一张卡就是重复入口，老板要求去掉）。
     }
@@ -174,7 +195,7 @@ public final class LifeActivity extends Activity {
         });
         LinearLayout note=card();note.addView(text("独立精简客户端",14,INK,true));gap(note,5);note.addView(text("本应用不是官方出品。账号请求直接连接原服务；登录状态加密保存在本机。原服务仍可能要求验证码或其他验证。",12,MUTED,false));
     }
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==10&&result==RESULT_OK&&data!=null)scan(data.getStringExtra("payload"));}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==10){autoScan=false;if(result==RESULT_OK&&data!=null)scan(data.getStringExtra("payload"));}}
     private void scan(String raw){
         try{ScanPayload p=ScanPayload.parse(raw);pendingScan=raw;call("goods/scan/v2",ApiClient.form(p.key,p.value),response->{
             JSONObject data=response.optJSONObject("data");if(data==null)throw new IllegalStateException();
@@ -290,50 +311,283 @@ public final class LifeActivity extends Activity {
         if(usable.length()==0)return unknown.length()==0?null:unknown;
         return usable;
     }
+    /** 自检用：塞三条假数据看「请添加洗护用品」弹窗的排版。不读登录态、不下单、不进订单。 */
+    private void showDemoAttach(){
+        try{
+            attachItems=new JSONArray();
+            attachItems.put(demoItem("1002","高端定制除菌液","0.99",1,"98","2~3件衣物除菌效果最佳"));
+            attachItems.put(demoItem("1001","高端定制洗衣液","0.99",1,"97","2~4件衣物去污效果最佳"));
+            showAttachPicker(new JSONObject(),"演示套餐");
+        }catch(Exception ignored){}
+    }
+
+    private JSONObject demoItem(String code,String name,String price,int copies,String ratio,String desc)throws Exception{
+        JSONObject item=new JSONObject();
+        item.put("categoryCode",code);
+        item.put("categoryName","1001".equals(code)?"洗衣液":"1003".equals(code)?"柔顺剂":"除菌液");
+        item.put("name",name);item.put("price",price);item.put("copies",copies);
+        item.put("skuId","demo-"+code+"-"+Math.abs(name.hashCode()));item.put("goodsId","demo-goods");
+        item.put("goodsType",1);item.put("isDefault",copies>0);item.put("extValue",copies>0?1:0);
+        item.put("description",desc);
+        JSONObject misc=new JSONObject();misc.put("chooseRatio",ratio);misc.put("logo","");
+        item.put("skuMisc",misc);
+        return item;
+    }
+
     private JSONArray attachGroup(String code){
         if(attachItems==null)return null;JSONArray group=new JSONArray();
         for(int i=0;i<attachItems.length();i++){JSONObject item=attachItems.optJSONObject(i);if(item!=null&&code.equals(item.optString("categoryCode")))group.put(item);}
         return group.length()==0?null:group;
     }
-    /** 选套餐后弹附加洗剂：每组单选，「不加」是合法答案，默认项照原服务的 isDefault / extValue。 */
-    private void showAttachPicker(JSONObject base,String baseName){
-        final LinearLayout sheet=new LinearLayout(this);sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setPadding(dp(22),dp(6),dp(22),dp(6));
-        final LinkedHashMap<String,RadioGroup> groups=new LinkedHashMap<>();
+    /**
+     * 选套餐后弹附加洗剂：底部弹窗，样式对齐原应用（单选圈 + 商品图 + 热度标签 + 步进器 + 合计）。
+     * 每组仍单选，「不加」= 不选该组任何项；默认项照服务端 isDefault / extValue 预勾。
+     */
+    private void showAttachPicker(final JSONObject base,final String baseName){
+        final java.util.LinkedHashMap<String,JSONArray> groups=new java.util.LinkedHashMap<>();
         for(String code:new String[]{"1001","1002","1003",""}){
-            JSONArray group=attachGroup(code);if(group==null)continue;
-            String title=group.optJSONObject(0).optString("categoryName","");
-            if(title.isEmpty())title="1001".equals(code)?"洗衣液":"1003".equals(code)?"柔顺剂":code.isEmpty()?"附加用品":"除菌液";
-            TextView head=text(title,17,INK,true);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(14);sheet.addView(head,hp);
-            RadioGroup rg=new RadioGroup(this);rg.setOrientation(RadioGroup.VERTICAL);rg.setTag(code);
-            RadioButton none=new RadioButton(this);none.setId(View.generateViewId());none.setText("不加");none.setTextSize(14);none.setTextColor(MUTED);none.setTag(null);rg.addView(none);
-            RadioButton picked=none;
-            for(int i=0;i<group.length();i++){
-                JSONObject item=group.optJSONObject(i);if(item==null)continue;
-                String price=item.optString("price","");String label=item.optString("name","附加用品");
-                if(validMoney(price)&&new BigDecimal(price).signum()>0)label=label+"  ¥ "+price;
-                int copies=item.optInt("copies",1);if(copies>1)label=label+" × "+copies;
-                RadioButton option=new RadioButton(this);option.setId(View.generateViewId());option.setText(label);option.setTextSize(14);option.setTextColor(INK);option.setTag(item);rg.addView(option);
-                boolean byDefault=item.optBoolean("isDefault",false)||item.optInt("extValue",0)==1;
-                if(byDefault&&picked==none)picked=option;
-            }
-            rg.check(picked.getId());groups.put(code,rg);sheet.addView(rg);
+            JSONArray group=attachGroup(code);
+            if(group!=null)groups.put(code,group);
         }
-        ScrollView scroll=new ScrollView(this);scroll.addView(sheet);
-        new AlertDialog.Builder(this).setTitle(attachTitle())
-            .setView(scroll)
-            .setNegativeButton("不加，直接下单",(d,w)->{attachPicked.clear();previewOrder(base,baseName);})
-            .setPositiveButton("确认",(d,w)->{
-                attachPicked.clear();
-                for(Map.Entry<String,RadioGroup> entry:groups.entrySet()){
-                    int id=entry.getValue().getCheckedRadioButtonId();if(id==-1)continue;
-                    View view=entry.getValue().findViewById(id);
-                    Object tag=view==null?null:view.getTag();
-                    if(tag instanceof JSONObject)attachPicked.put(entry.getKey(),(JSONObject)tag);
+        if(groups.isEmpty()){previewOrder(base,baseName);return;}
+
+        final LinkedHashMap<String,JSONObject> picked=new LinkedHashMap<>();
+        final LinkedHashMap<String,Integer> qty=new LinkedHashMap<>();
+        final java.util.ArrayList<AttachRow> rows=new java.util.ArrayList<>();
+        final TextView total=new TextView(this);
+
+        final android.app.Dialog dialog=new android.app.Dialog(this);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackground(bgRound(0xffffffff,dp(20),dp(20),0,0));
+
+        // 标题行：居中标题 + 右上关闭（关闭 = 跳过附加用品，直接下单）
+        LinearLayout head=new LinearLayout(this);head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(dp(20),dp(18),dp(12),dp(8));
+        TextView title=text("请添加洗护用品",18,INK,true);title.setGravity(Gravity.CENTER);
+        head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView close=text("✕",18,MUTED,false);close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(10),dp(6),dp(10),dp(6));head.addView(close);
+        root.addView(head);
+
+        LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0,0,0,dp(6));
+        for(Map.Entry<String,JSONArray> entry:groups.entrySet()){
+            String code=entry.getKey();JSONArray items=entry.getValue();
+            if(groups.size()>1){
+                String gname=items.optJSONObject(0)==null?"":items.optJSONObject(0).optString("categoryName","");
+                if(gname.isEmpty())gname="1001".equals(code)?"洗衣液":"1003".equals(code)?"柔顺剂":code.isEmpty()?"附加用品":"除菌液";
+                TextView gh=text(gname,13,MUTED,true);
+                LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,-2);
+                gp.topMargin=dp(12);gp.bottomMargin=dp(2);gp.leftMargin=dp(4);
+                list.addView(gh,gp);
+            }
+            for(int i=0;i<items.length();i++){
+                JSONObject item=items.optJSONObject(i);
+                if(item==null)continue;
+                AttachRow row=buildAttachRow(code,item);
+                rows.add(row);list.addView(row.root);
+                if(item.optBoolean("isDefault",false)||item.optInt("extValue",0)==1){
+                    if(!picked.containsKey(code)){
+                        picked.put(code,item);
+                        qty.put(attachKey(item),Math.max(1,item.optInt("copies",1)));
+                    }
                 }
-                previewOrder(base,baseName);
-            }).show();
+            }
+        }
+
+        final Runnable refresh=new Runnable(){@Override public void run(){
+            // 合计含套餐本身的价格：真机弹窗显示的就是「套餐 + 附加」，只加附加会少一截
+            double sum=validMoney(base.optString("price",""))?new BigDecimal(base.optString("price","")).doubleValue():0;
+            for(AttachRow row:rows){
+                boolean on=row.item==picked.get(row.code);
+                row.dotInner.setVisibility(on?View.VISIBLE:View.INVISIBLE);
+                row.dot.setBackground(ringDrawable(on));
+                row.qtyText.setText(Integer.toString(attachQty(qty,row.item)));
+                row.minus.setAlpha(on?1f:0.35f);row.plus.setAlpha(on?1f:0.35f);
+                row.qtyText.setAlpha(on?1f:0.45f);
+            }
+            for(JSONObject item:picked.values()){
+                String price=item.optString("price","");
+                if(validMoney(price))sum+=new BigDecimal(price).doubleValue()*attachQty(qty,item);
+            }
+            total.setText("¥"+String.format(java.util.Locale.ROOT,"%.2f",sum));
+        }};
+
+        for(final AttachRow row:rows){
+            row.root.setOnClickListener(v->{
+                picked.put(row.code,row.item);
+                if(!qty.containsKey(attachKey(row.item)))qty.put(attachKey(row.item),Math.max(1,row.item.optInt("copies",1)));
+                refresh.run();
+            });
+            row.minus.setOnClickListener(v->{
+                picked.put(row.code,row.item);
+                int q=attachQty(qty,row.item);
+                if(q>1)qty.put(attachKey(row.item),q-1);
+                refresh.run();
+            });
+            row.plus.setOnClickListener(v->{
+                picked.put(row.code,row.item);
+                int q=attachQty(qty,row.item);
+                if(q<9)qty.put(attachKey(row.item),q+1);
+                refresh.run();
+            });
+        }
+
+        total.setTextSize(20);total.setTextColor(INK);total.setTypeface(Typeface.DEFAULT_BOLD);
+
+        LinearLayout foot=new LinearLayout(this);foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.CENTER_VERTICAL);foot.setPadding(dp(20),dp(10),dp(16),dp(18));
+        foot.addView(total,new LinearLayout.LayoutParams(0,-2,1));
+        Button ok=new Button(this);ok.setText("选好了");ok.setAllCaps(false);ok.setTextSize(15);
+        ok.setTextColor(0xffffffff);ok.setBackground(bgRound(ACCENT,dp(22)));
+        ok.setPadding(dp(24),dp(10),dp(24),dp(10));foot.addView(ok);
+
+        // 顺序：标题 → 可滚动列表（占满剩余高度）→ 底部合计/确认
+        // 2.1.32：列表以前给的是 wrap_content，10 行内容把底部「合计 + 选好了」整块顶出屏幕，
+        // 用户点了选项看不到金额变化、也点不到确认。这里改成 0dp + weight=1，让它只在剩余空间里滚。
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(list);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        root.addView(foot,new LinearLayout.LayoutParams(-1,-2));
+        dialog.setContentView(root);
+        refresh.run();
+        dialog.setCanceledOnTouchOutside(false);
+        // 先 show 再设窗口参数：Dialog 的 Window 在 show 之前设 layout 会被 show 时的默认值盖掉
+        dialog.show();
+
+        android.view.Window win=dialog.getWindow();
+        if(win!=null){
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            win.setGravity(Gravity.BOTTOM);
+            win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams lp=win.getAttributes();
+            lp.dimAmount=0.35f;
+            win.setAttributes(lp);
+            int screenH=getResources().getDisplayMetrics().heightPixels;
+            win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,(int)(screenH*0.92f));
+        }
+
+        close.setOnClickListener(v->{attachPicked.clear();dialog.dismiss();previewOrder(base,baseName);});
+        ok.setOnClickListener(v->{
+            attachPicked.clear();attachPicked.putAll(picked);
+            dialog.dismiss();previewOrder(base,baseName);
+        });
     }
+
+    private static final class AttachRow{
+        String code;JSONObject item;View root;View dot;View dotInner;
+        TextView qtyText;TextView minus;TextView plus;
+    }
+
+    private static final int ACCENT=0xff1677ff;
+    private static final int ACCENT_SOFT=0xfff2f6ff;
+
+    /** 一行附加洗剂：单选圈 + 商品图 + 名称/热度/描述/价格 + 步进器。排版照原应用。 */
+    private AttachRow buildAttachRow(String code,JSONObject item){
+        AttachRow row=new AttachRow();row.code=code;row.item=item;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(12),dp(12),dp(12),dp(12));
+        row.root=box;
+
+        // 单选圈：外环 + 实心点，选中时环变主题色并露出实心点
+        android.widget.FrameLayout dotWrap=new android.widget.FrameLayout(this);
+        View ring=new View(this);ring.setBackground(ringDrawable(false));
+        dotWrap.addView(ring,new android.widget.FrameLayout.LayoutParams(dp(22),dp(22)));
+        View inner=new View(this);inner.setBackground(oval(ACCENT));
+        android.widget.FrameLayout.LayoutParams ip=new android.widget.FrameLayout.LayoutParams(dp(10),dp(10));
+        ip.gravity=Gravity.CENTER;dotWrap.addView(inner,ip);inner.setVisibility(View.INVISIBLE);
+        LinearLayout.LayoutParams dwp=new LinearLayout.LayoutParams(dp(22),dp(22));dwp.rightMargin=dp(10);
+        box.addView(dotWrap,dwp);row.dot=ring;row.dotInner=inner;
+
+        android.widget.ImageView img=new android.widget.ImageView(this);
+        img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        LinearLayout.LayoutParams imgp=new LinearLayout.LayoutParams(dp(68),dp(68));imgp.rightMargin=dp(10);
+        box.addView(img,imgp);
+        JSONObject misc=item.optJSONObject("skuMisc");
+        Thumb.load(img,misc==null?"":misc.optString("logo",""),dp(68),dp(10));
+
+        LinearLayout mid=new LinearLayout(this);mid.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,-2,1);mp.rightMargin=dp(8);
+        box.addView(mid,mp);
+
+        TextView name=text(item.optString("name","附加用品"),16,INK,true);name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        mid.addView(name);
+
+        String ratio=misc==null?"":misc.optString("chooseRatio","").trim();
+        if(!ratio.isEmpty()){
+            TextView badge=text("\uD83D\uDD25 "+ratio+"%的用户选择",11,0xfff06a1d,false);
+            badge.setBackground(bgRound(0xfffff1e6,dp(4)));
+            badge.setPadding(dp(6),dp(2),dp(6),dp(2));
+            // 标签必须单行：折成「62%的用户选 / 择」比没有更难看
+            badge.setSingleLine(true);
+            badge.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.topMargin=dp(4);
+            mid.addView(badge,bp);
+        }
+
+        String desc=item.optString("description","");
+        int cut=desc.indexOf('，');
+        if(cut>=0&&cut+1<desc.length())desc=desc.substring(cut+1);
+        if(!desc.trim().isEmpty()){
+            TextView dt=text(desc,12,MUTED,false);dt.setMaxLines(2);
+            dt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams dtp=new LinearLayout.LayoutParams(-1,-2);dtp.topMargin=dp(4);
+            mid.addView(dt,dtp);
+        }
+
+        String price=item.optString("price","");
+        if(validMoney(price)&&new BigDecimal(price).signum()>0){
+            TextView pt=text("¥"+price,17,ACCENT,true);
+            LinearLayout.LayoutParams ptp=new LinearLayout.LayoutParams(-2,-2);ptp.topMargin=dp(6);
+            mid.addView(pt,ptp);
+        }
+
+        LinearLayout step=new LinearLayout(this);step.setOrientation(LinearLayout.HORIZONTAL);
+        step.setGravity(Gravity.CENTER_VERTICAL);
+        TextView minus=text("−",20,ACCENT,true);minus.setGravity(Gravity.CENTER);
+        TextView num=text(Integer.toString(Math.max(1,item.optInt("copies",1))),14,ACCENT,true);
+        num.setGravity(Gravity.CENTER);num.setBackground(bgRound(ACCENT_SOFT,dp(6)));
+        TextView plus=text("+",20,ACCENT,true);plus.setGravity(Gravity.CENTER);
+        step.addView(minus,new LinearLayout.LayoutParams(dp(26),dp(30)));
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(dp(32),dp(30));np.leftMargin=dp(1);np.rightMargin=dp(1);
+        step.addView(num,np);
+        step.addView(plus,new LinearLayout.LayoutParams(dp(26),dp(30)));
+        box.addView(step);
+        row.minus=minus;row.plus=plus;row.qtyText=num;
+        return row;
+    }
+
+    private static String attachKey(JSONObject item){
+        return item.optString("goodsId","")+"|"+item.optString("skuId","");
+    }
+
+    private static int attachQty(Map<String,Integer> qty,JSONObject item){
+        Integer v=qty.get(attachKey(item));
+        return v==null?Math.max(1,item.optInt("copies",1)):v;
+    }
+
+    private GradientDrawable bgRound(int color,int radius){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;
+    }
+
+    private GradientDrawable bgRound(int color,int tl,int tr,int br,int bl){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);
+        d.setCornerRadii(new float[]{tl,tl,tr,tr,br,br,bl,bl});return d;
+    }
+
+    private GradientDrawable oval(int color){
+        GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(color);return d;
+    }
+
+    private GradientDrawable ringDrawable(boolean on){
+        GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);
+        d.setColor(0x00000000);
+        d.setStroke(on?dp(1.6f):dp(1.2f),on?ACCENT:0xffc9d2ce);
+        return d;
+    }
+
     private String attachTitle(){
         boolean soap=attachGroup("1001")!=null,soft=attachGroup("1003")!=null;
         if(!soap&&!soft&&attachGroup("")!=null)return "要加附加用品吗？";
