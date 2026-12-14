@@ -110,3 +110,9 @@ ul.compat li{margin:6px 0;line-height:1.6}
   .compat-item span{color:#e6edf3}
   .compat-note{color:#8b949e}
 }
+/* 2.1.41：国内加速下载 */
+.dl-alt{margin:10px 0 4px;font-size:13px;line-height:1.7;color:#8b93a1}
+.dl-alt a{color:#2f6fd0;text-decoration:none;border-bottom:1px solid rgba(47,111,208,.35)}
+.dl-alt a:hover{border-bottom-color:#2f6fd0}
+.dl-alt .sep{margin:0 6px;color:#c2c8d2}
+@media (prefers-color-scheme: dark){.dl-alt{color:#8b949e}.dl-alt a{color:#58a6ff}}

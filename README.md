@@ -35,6 +35,12 @@ https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.1.41
 adb install -r YiKe-2.1.41.apk
 ```
 
+国内直连（GitHub 代理，打不开 github.com 时用）：
+
+```text
+https://gh-proxy.com/https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.1.41.apk
+```
+
 ## 3. 自己构建
 
 需要 JDK 17、Android SDK 构建工具（`aapt2` / `d8` / `zipalign` / `apksigner`）、Python 3。
