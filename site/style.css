@@ -116,3 +116,19 @@ ul.compat li{margin:6px 0;line-height:1.6}
 .dl-alt a:hover{border-bottom-color:#2f6fd0}
 .dl-alt .sep{margin:0 6px;color:#c2c8d2}
 @media (prefers-color-scheme: dark){.dl-alt{color:#8b949e}.dl-alt a{color:#58a6ff}}
+/* 2.1.46：GitHub 镜像加速区块 */
+.mirrors{margin:16px 0 6px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:rgba(47,111,208,.04)}
+.mirrors-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:10px}
+.mirrors-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.mirror{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-decoration:none;transition:transform .15s,border-color .15s}
+.mirror:hover{transform:translateY(-1px);border-color:#2f6fd0;text-decoration:none}
+.mirror b{font-size:13px;color:#2f6fd0;font-weight:600;word-break:break-all}
+.mirror span{font-size:11.5px;color:#8b93a1}
+.mirrors-foot{margin-top:10px;font-size:11.5px;line-height:1.7;color:#8b93a1}
+.mirrors-foot a{color:#2f6fd0;text-decoration:none}
+@media (prefers-color-scheme: dark){
+  .mirrors{background:rgba(88,166,255,.06)}
+  .mirror b,.mirrors-foot a{color:#58a6ff}
+  .mirror span,.mirrors-foot{color:#8b949e}
+}
+@media (max-width:520px){.mirrors-grid{grid-template-columns:1fr 1fr}}

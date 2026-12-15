@@ -35,10 +35,13 @@ https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.1.46
 adb install -r YiKe-2.1.46.apk
 ```
 
-国内直连（GitHub 代理，打不开 github.com 时用）：
+国内直连（GitHub 镜像加速，打不开 github.com 时用；把原始链接接在镜像域名后面即可）：
 
 ```text
 https://gh-proxy.com/https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.1.46.apk
+https://gh.ddlc.top/https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.1.46.apk
+https://ghfile.geekertao.top/https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.1.46.apk
+https://ghproxy.imciel.com/https://github.com/xc-520-x/yike-ntu-kebiao/releases/latest/download/YiKe-2.1.46.apk
 ```
 
 ## 3. 自己构建
