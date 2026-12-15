@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="cn.ntu.kebiao"
-    android:versionCode="169"
-    android:versionName="2.1.41">
+    android:versionCode="174"
+    android:versionName="2.1.46">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
     <!-- 主界面页面来自 APK 内 assets；教务导入需要联网登录学校系统 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- 2.1.37：荣耀的 iAware 会把划掉的 App force-stop，而 force-stop 会让系统
          自动关闭无障碍服务。申请电池优化白名单，降低被清理的概率。 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />

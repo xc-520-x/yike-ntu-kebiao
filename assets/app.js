@@ -1735,8 +1735,43 @@
         ta.remove();
       }
     });
+    // 投喂开发者：微信赞赏码。码是长期有效的，不需要联网、不记录、不上报。
+    // 手机自己扫不了自己屏幕上的码，所以必须给出「保存到相册 → 微信从相册扫」这条路径。
+    bind('#meRowFeed', function () {
+      openSheet(
+        '<h3>投喂开发者</h3>'
+        + '<p style="margin:0 0 14px;font-size:13px;line-height:1.9;color:var(--text)">'
+        + '医刻一直免费，所有功能都不设限。<br>觉得有用的话，可以投喂开发者。<br>不打赏也完全不影响使用。</p>'
+        + '<div style="text-align:center;margin:14px 0">'
+        + '<img id="feedQr" src="assets/feed-qr.jpg" alt="微信赞赏码" '
+        + 'style="width:min(78vw,300px);border-radius:12px;display:block;margin:0 auto">'
+        + '</div>'
+        + '<ol style="margin:0 0 14px;padding-left:20px;font-size:13px;line-height:1.9;color:var(--text)">'
+        + '<li>长按上面的图片，选「保存图片」</li>'
+        + '<li>打开微信 → 右上角「＋」→ 扫一扫</li>'
+        + '<li>点右上角相册，选刚保存的那张</li>'
+        + '</ol>'
+        + '<button class="btn" id="feedSave" style="width:100%">保存到相册</button>'
+        + '<p style="margin:10px 0 0;font-size:11px;color:var(--muted);text-align:center">'
+        + '微信官方赞赏码，钱直接到开发者微信 · App 不经手、不记录</p>',
+        function (sheet) {
+          const save = sheet.querySelector('#feedSave');
+          if (save) save.addEventListener('click', function () {
+            if (window.NTU && typeof window.NTU.saveFeedQr === 'function') {
+              window.NTU.saveFeedQr();
+            } else {
+              toast('长按图片选「保存图片」即可');
+            }
+          });
+          const img = sheet.querySelector('#feedQr');
+          if (img) img.addEventListener('error', function () {
+            img.style.display = 'none';
+            toast('赞赏码图片缺失，请加 QQ 2277365972');
+          });
+        }
+      );
+    });
   }
-  /** 长按标题弹出的工具面板：设置 / 导出 / 诊断 / 洞察 / 全部课程 */
   function openTools() {
     const row = (id, label, desc) => '<button class="btn" id="' + id + '" style="width:100%;text-align:left;margin-bottom:8px">'
       + label + '<span style="display:block;font-size:11px;color:var(--muted);font-weight:400">' + desc + '</span></button>';
@@ -2462,6 +2497,8 @@
     bind('#cardWalletAuto', () => {
       const i = cardAutoInfo();
       if (i.enabled && window.NTU && typeof window.NTU.openCpdailyCard === 'function') {
+        // 2.1.42：跳过去就不再动。余额在后台顺带读，回来才更新，不弹不跳。
+        toast('已跳到今日校园，回来就能看到新余额');
         window.NTU.openCpdailyCard();
         return;
       }

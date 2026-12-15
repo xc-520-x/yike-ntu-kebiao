@@ -93,11 +93,39 @@ public final class CardBalanceService extends AccessibilityService {
         }
     }
 
+    /**
+     * 应用切回前台的时间点（供应用内调用）。2.1.42：窗口焦点抑制从这里算起。
+     *
+     * <p>场景是老板报的「点余额卡来回跳好几次」：跳到今日校园后服务点了「校园卡服务」，
+     * 页面一换 Windows 变了，H5 重渲染 → 又点一次 → 又换页 …… 点几次就跳几次。
+     * 现在同一时间窗内只点一次，之后无论页面怎么变都不再管，用户自己翻也不受影响。
+     */
+    public static void notifyAppForeground() {
+        lastFocusMs = System.currentTimeMillis();
+    }
+
+    /**
+     * 我们的 App 刚回到前台（或即将离开）时置位。
+     *
+     * <p>窗口焦点切换本身也会发一条「今日校园获得焦点」的事件 —— 用户是从医刻点过去的，
+     * 那条事件不该触发「帮他点校园卡服务」。置位后第一条今日校园焦点事件只清标志、不点击。
+     */
+    public static void armFocusSuppress() {
+        suppressNextFocus = true;
+        lastFocusMs = System.currentTimeMillis();
+    }
+
     /** 页面上的写法实测是「余额:￥7.90」，同时兼容全角/半角与「元」 */
     private static final Pattern BALANCE = Pattern.compile(
         "余额\\s*[:：]?\\s*[¥￥]\\s*([0-9]+(?:\\.[0-9]{1,2})?)");
     private static final Pattern BALANCE_YUAN = Pattern.compile(
         "余额\\s*[:：]?\\s*([0-9]+(?:\\.[0-9]{1,2})?)\\s*元");
+
+    /** 2.1.42：一次导航只点一次，之后 4 秒内不再点（等 H5 渲染 + 用户看清） */
+    private static final long TAP_GUARD_MS = 4000L;
+    private static volatile long lastTapMs = 0L;
+    private static volatile long lastFocusMs = 0L;
+    private static volatile boolean suppressNextFocus = false;
 
     /** 调试壳用：把这个服务的 getWindows() 借出去（同进程，不受跨 App 限制） */
     public static java.util.List<android.view.accessibility.AccessibilityWindowInfo> windowsSnapshot() {
@@ -270,11 +298,11 @@ public final class CardBalanceService extends AccessibilityService {
         // 2.1.36：读余额也要有任务在手才读。没有任务就什么都不做 ——
         // 用户自己翻今日校园时不再被记录，避免「为了读取而读取」。
         SharedPreferences readPrefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (readPrefs.getInt(KEY_READ_TASK, 0) != 1) return;
-        if (System.currentTimeMillis() > readPrefs.getLong(KEY_READ_DEADLINE, 0L)) {
-            readPrefs.edit().putInt(KEY_READ_TASK, 0).apply();
-            return;
-        }
+        // 2.1.42：点「校园卡余额」之后 5 分钟内，只要前台是今日校园就顺带读一次。
+        // 以前靠 KEY_READ_TASK 一张牌，牌子被第一次读数清掉后再翻页就不认了，
+        // 用户手动点进校园卡页也读不到；现在换成时间窗，读一次写一次，不跳转不打扰。
+        boolean inWindow = System.currentTimeMillis() < readPrefs.getLong(KEY_READ_DEADLINE, 0L);
+        if (readPrefs.getInt(KEY_READ_TASK, 0) != 1 && !inWindow) return;
         StringBuilder sb = new StringBuilder(64);
         // 2.1.28：今日校园是多层 H5 叠出来的，只扫 activeWindow 会漏掉被盖住的余额那一层，
         // 改成把 getWindows() 每一层的根节点都扫一遍
@@ -318,21 +346,24 @@ public final class CardBalanceService extends AccessibilityService {
       } catch (Throwable ignored) { }
     }
 
-    /** 读到余额后把医刻拉回前台（只在我们自己发起的读任务里调，不会劫持用户正常用今日校园） */
+    /**
+     * 2.1.42：读到余额后**不再把医刻拉回前台**。
+     *
+     * <p>老板的要求是「跳过去就别动了」。以前这里 REORDER_TO_FRONT 回主页，
+     * 又被下一次点击推回今日校园，看起来就是反复跳。现在只写值和广播，
+     * 用户自己按返回键回来看结果。
+     */
     private void finishReadTask() {
-        try {
-            android.content.Intent i = new android.content.Intent(this, cn.ntu.kebiao.MainActivity.class);
-            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                    | android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(i);
-        } catch (Throwable ignored) { }
+        // 有意留空：见上面的说明
     }
 
     /** 服务连上时记一笔：覆盖安装后系统会把它关掉，这个时间戳能证明「现在真的开着」 */
     @Override public void onServiceConnected() {
         super.onServiceConnected();
         inst = this;
+        // 2.1.42：重装/重开服务后拿到 4 秒时间锁之外的干净状态
+        lastTapMs = 0L;
+        suppressNextFocus = false;
         try {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_SEEN, System.currentTimeMillis())
@@ -387,19 +418,31 @@ public final class CardBalanceService extends AccessibilityService {
             p.edit().putInt(KEY_SCAN_TASK, 0).apply();
             return;
         }
+        // 2.1.42：从医刻点过去时，第一条今日校园焦点事件只用来清标志，不点。
+        // 页面换一次就点一次 = 老板看到的「来回跳好几次」，所以再加一道时间锁。
+        long now = System.currentTimeMillis();
+        if (suppressNextFocus && now - lastFocusMs < TAP_GUARD_MS) {
+            suppressNextFocus = false;
+            return;
+        }
+        suppressNextFocus = false;
+        if (now - lastTapMs < TAP_GUARD_MS) return;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root != null) {
             if (task == 2) {
                 if (clickByText(root, "校园卡服务")) {
+                    lastTapMs = System.currentTimeMillis();
                     p.edit().putInt(KEY_SCAN_TASK, 0).apply();
                     return;
                 }
             } else if (clickByText(root, "扫一扫")) {
+                lastTapMs = System.currentTimeMillis();
                 p.edit().putInt(KEY_SCAN_TASK, 0).apply();
                 return;
             } else {
                 // 冷启动会落在今日首页，那一页没有「扫一扫」，先点「校园卡服务」
-                clickByText(root, "校园卡服务");
+                if (clickByText(root, "校园卡服务")) lastTapMs = System.currentTimeMillis();
+                if (task != 1) return;
             }
         }
         if (!retryScheduled) {

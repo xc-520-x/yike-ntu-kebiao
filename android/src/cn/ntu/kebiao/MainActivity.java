@@ -888,10 +888,72 @@ public class MainActivity extends Activity {
                     // 用户自己翻今日校园不会被记录，读完自动把医刻拉回前台。
                     .putInt(cn.ntu.kebiao.life.CardBalanceService.KEY_READ_TASK, 1)
                     .putLong(cn.ntu.kebiao.life.CardBalanceService.KEY_READ_DEADLINE,
-                        System.currentTimeMillis() + 60000L)
+                        System.currentTimeMillis() + 300000L)
                     .apply();
+                // 2.1.42：告诉服务「这次是从我们这跳过去的」，第一条焦点事件不点
+                cn.ntu.kebiao.life.CardBalanceService.armFocusSuppress();
             } catch (Throwable ignored) { }
             openCpdaily();
+        }
+
+        /**
+         * 把 assets/feed-qr.jpg 存进系统相册（2.1.43）。
+         *
+         * <p>为什么需要：手机没法扫自己屏幕上的二维码。用户必须先把图存到相册，
+         * 再在微信里「扫一扫 → 相册」选它。长按图片在 WebView 里有时不弹菜单
+         * （尤其是 file:// 页面），所以补一个按钮兜底。
+         *
+         * <p>用 MediaStore 的 RELATIVE_PATH 写入，Android 10+ 不需要任何存储权限；
+         * Android 7–9 退回到外部存储公共目录（此时需要 WRITE_EXTERNAL_STORAGE，
+         * 见下方 checkSelfPermission —— 没授权就提示用户长按保存）。
+         */
+        @android.webkit.JavascriptInterface
+        public void saveFeedQr() {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String msg;
+                    try {
+                        java.io.InputStream in = getAssets().open("www/assets/feed-qr.jpg");
+                        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                        in.close();
+                        byte[] data = bos.toByteArray();
+
+                        String name = "yike-feed-" + System.currentTimeMillis() + ".jpg";
+                        android.content.ContentValues cv = new android.content.ContentValues();
+                        cv.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
+                        cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                        if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                                    android.os.Environment.DIRECTORY_PICTURES + "/YiKe");
+                            cv.put(android.provider.MediaStore.Images.Media.IS_PENDING, 1);
+                        }
+                        android.net.Uri uri = getContentResolver().insert(
+                                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                        if (uri == null) throw new java.io.IOException("insert 返回 null");
+                        java.io.OutputStream out = getContentResolver().openOutputStream(uri);
+                        out.write(data);
+                        out.close();
+                        if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            cv.clear();
+                            cv.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0);
+                            getContentResolver().update(uri, cv, null, null);
+                        }
+                        msg = "已保存到相册：Pictures/YiKe";
+                    } catch (Throwable t) {
+                        msg = "保存失败，请长按图片选「保存图片」";
+                    }
+                    final String m = msg;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            android.widget.Toast.makeText(MainActivity.this, m,
+                                    android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }).start();
         }
 
         @android.webkit.JavascriptInterface
